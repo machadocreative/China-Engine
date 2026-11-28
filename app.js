@@ -1,7 +1,7 @@
 /* =========================================================
    CONFIGURAÇÃO
    ========================================================= */
-const VERSAO = '2.18.0';
+const VERSAO = '2.20.0';
 const CHAVE = 'chinatown_estoque_v1';
 
 /* Senha do gerente para alterar preço (na saída e na edição do produto).
@@ -497,17 +497,17 @@ function ehVendaMov(m){ return m.tipo==='avulsa' || (m.tipo==='saida' && (m.moti
 const PDV_CHAVE = 'chinatown_pdv_v1';
 let vendaScanAtivo = false;   // a câmera foi aberta pelo PDV
 let compraScanIdx = null;     // linha da compra em lote que abriu a câmera
-function pdvVazio(){ return { ativa:false, itens:[], desconto:null, consulta:false, combos:[] }; }
+function pdvVazio(){ return { ativa:false, itens:[], desconto:null, consulta:false, combos:[], pix:null }; }
 function pdvCarregar(){
   try{
     const d = JSON.parse(sessionStorage.getItem(PDV_CHAVE));
-    if(d && d.ativa && Array.isArray(d.itens)) return { ...pdvVazio(), ativa:true, itens:d.itens, desconto:d.desconto||null, combos:Array.isArray(d.combos) ? d.combos : [] };
+    if(d && d.ativa && Array.isArray(d.itens)) return { ...pdvVazio(), ativa:true, itens:d.itens, desconto:d.desconto||null, combos:Array.isArray(d.combos) ? d.combos : [], pix:d.pix||null };
   }catch(e){}
   return pdvVazio();
 }
 function pdvGuardar(){
   try{
-    if(pdv.ativa && !sandbox.ativo) sessionStorage.setItem(PDV_CHAVE, JSON.stringify({ ativa:true, itens:pdv.itens, desconto:pdv.desconto, combos:pdv.combos||[] }));
+    if(pdv.ativa && !sandbox.ativo) sessionStorage.setItem(PDV_CHAVE, JSON.stringify({ ativa:true, itens:pdv.itens, desconto:pdv.desconto, combos:pdv.combos||[], pix:pdv.pix||null }));
     else sessionStorage.removeItem(PDV_CHAVE);
   }catch(e){}
 }
@@ -522,24 +522,50 @@ function servicoComoProduto(sid){
   const sv = servicoDe(sid); if(!sv) return null;
   return { id:'sv:'+sv.id, sid:sv.id, servico:true, nome:sv.nome, marca:'', preco:sv.valor, categoria:'Serviços', custo:sv.custo||0, foto:sv.foto||'' };
 }
-function itemDaVenda(it){ return it.sid ? servicoComoProduto(it.sid) : prod(it.pid); }
+/* Item avulso dentro da venda (2.20.0): produto ou serviço fora do estoque, digitado na hora */
+function avulsoComoProduto(it, i){
+  const a = it.av;
+  return { id:'av:'+i, av:true, servico:true, avTipo:a.tipo, nome:a.descricao, marca:'', preco:a.unit, categoria:rotuloTipoAvulsa(a.tipo), custo:a.custo||0, foto:'' };
+}
+function itemDaVenda(it, i){ return it.av ? avulsoComoProduto(it, i) : it.sid ? servicoComoProduto(it.sid) : prod(it.pid); }
 
-/* ----- Combos (2.16.0): estado.combos = [{ id, titulo, itens:[{pid|sid, qtd}], preco }]
-   preco = null → o combo custa a soma dos itens; com preço próprio, a diferença vira a linha "Ajuste do combo"
-   (para mais ou para menos). Na venda, os itens do combo entram como linhas próprias marcadas com cb (instância)
-   e cbQtd (quantidade do combo). Tirar um item ou baixar a quantidade abaixo da do combo desfaz o combo. */
+/* ----- Combos e Kits (2.16.0; tipos na 2.20.0) -----
+   estado.combos = [{ id, titulo, tipo, ... }]
+   tipo 'fixo' (ou sem tipo, combos antigos): itens:[{pid|sid, qtd}] predefinidos; o preço é a soma dos itens
+     menos o desconto { tipo:'valor'|'pct', v }. Combos antigos podem ter preco (preço próprio): continua valendo.
+   tipo 'kit' ("Monte seu Kit"): etapas:[{ nome, opcional, opcoes:[{pid|sid}] }] e preco único. No PDV, o caixa
+     escolhe 1 item de cada etapa (janela "Montar kit").
+   Na venda, os itens entram como linhas próprias marcadas com cb (instância) e cbQtd; a diferença entre o preço do
+   combo/kit e a soma dos itens vira a linha "Ajuste do combo". Tirar um item ou baixar a quantidade desfaz o combo.
+   EM TESTE (2.20.0): o comportamento dos dois tipos pode mudar depois do uso na loja. */
 function comboDe(id){ return (estado.combos||[]).find(c=>c.id===id); }
+function comboEhKit(c){ return !!c && c.tipo==='kit'; }
 function comboItemProd(it){ return it.sid ? servicoComoProduto(it.sid) : prod(it.pid); }
 function comboSoma(c){ return cent((c.itens||[]).reduce((s,it)=>{ const p = comboItemProd(it); return s + (p ? (p.preco||0)*it.qtd : 0); }, 0)); }
-function comboPreco(c){ return c.preco!=null ? c.preco : comboSoma(c); }
-function comboResumo(c){ return (c.itens||[]).map(it=>{ const p = comboItemProd(it); return (it.qtd>1 ? it.qtd+'× ' : '') + (p ? p.nome : 'item removido'); }).join(' + '); }
+function comboDescontoSobre(d, soma){ return !d || !(d.v>0) ? 0 : Math.min(soma, cent(d.tipo==='pct' ? soma*d.v/100 : d.v)); }
+function comboPreco(c){
+  if(comboEhKit(c)) return c.preco||0;
+  const soma = comboSoma(c);
+  if(c.desconto) return cent(soma - comboDescontoSobre(c.desconto, soma));
+  return c.preco!=null ? c.preco : soma;
+}
+/* ajuste na venda (para mais ou para menos), sobre a soma dos itens escolhidos pelo preço do dia */
+function comboAjusteSobre(c, somaItens){
+  if(comboEhKit(c)) return cent((c.preco||0) - somaItens);
+  if(c.desconto) return -comboDescontoSobre(c.desconto, somaItens);
+  return c.preco!=null ? cent(c.preco - somaItens) : 0;
+}
+function comboResumo(c){
+  if(comboEhKit(c)) return (c.etapas||[]).map(e=>e.nome + (e.opcional ? ' (opcional)' : '')).join(' + ');
+  return (c.itens||[]).map(it=>{ const p = comboItemProd(it); return (it.qtd>1 ? it.qtd+'× ' : '') + (p ? p.nome : 'item removido'); }).join(' + ');
+}
 function qtdNaVenda(pid, excetoI){ return pdv.itens.reduce((s,x,i)=>s + (x.pid===pid && i!==excetoI ? x.qtd : 0), 0); }
 
 /* Contas da venda em andamento */
 function pdvResumo(){
   pdv.itens = pdv.itens.filter(it=>itemDaVenda(it));   // produto/serviço excluído em outro aparelho sai da lista
   const linhas = pdv.itens.map((it,i)=>{
-    const p = itemDaVenda(it), unit = p.preco||0, bruto = cent(unit*it.qtd);
+    const p = itemDaVenda(it, i), unit = p.preco||0, bruto = cent(unit*it.qtd);
     // 1º a promoção vigente (automática), 2º o desconto manual do item, sobre o que sobrou
     const pr = promoDoProduto(p);
     const descPromo = pr ? cent(pr.descUnit*it.qtd) : 0;
@@ -554,7 +580,8 @@ function pdvResumo(){
   const ajustes = pdv.combos.map(cb=>{
     const c = comboDe(cb.cid), ls = linhas.filter(l=>l.it.cb===cb.iid);
     const somaItens = cent(ls.reduce((s,l)=>s + l.unitPromo*(l.it.cbQtd||l.it.qtd), 0));
-    return { iid:cb.iid, cid:cb.cid, titulo:c.titulo, valor: c.preco!=null ? cent(c.preco - somaItens) : 0, preco: c.preco!=null ? c.preco : somaItens };
+    const valor = comboAjusteSobre(c, somaItens);
+    return { iid:cb.iid, cid:cb.cid, titulo:c.titulo, kit:comboEhKit(c), valor, preco:cent(somaItens + valor) };
   });
   const ajuste = cent(ajustes.reduce((s,a)=>s+a.valor,0));
   const bruto = cent(linhas.reduce((s,l)=>s+l.bruto,0)), liquidoItens = cent(linhas.reduce((s,l)=>s+l.liquido,0));
@@ -608,6 +635,14 @@ function pdvBuscarCombos(q){
 }
 /* O combo cabe no estoque? (conta o que já está nesta venda) → '' ou o motivo */
 function comboFalta(c){
+  if(comboEhKit(c)){   // kit: cada etapa obrigatória precisa de pelo menos uma opção disponível
+    if(!(c.preco>0)) return 'sem preço';
+    for(const e of c.etapas||[]){
+      if(e.opcional) continue;
+      if(!(e.opcoes||[]).some(o=>kitOpcaoLivre(o, []))) return `nada disponível em “${e.nome}”`;
+    }
+    return '';
+  }
   for(const it of c.itens||[]){
     if(it.sid){ if(!servicoDe(it.sid)) return 'serviço removido'; continue; }
     const p = prod(it.pid);
@@ -623,10 +658,16 @@ function pdvFiltrar(){
   const q = val('pdvBusca');
   const lista = pdvBuscar(q), servs = pdvBuscarServicos(q), combos = pdvBuscarCombos(q);
   if(!q.trim()){ res.innerHTML = ''; return; }
+  const av = pdvAvulsoDaBusca(q);
+  const htmlAvulso = av ? ['produto','servico'].map(t=>`
+    <div class="pdv-res pdv-res-avulso" onmousedown="event.preventDefault();pdvAvulsoAbrir('${t}')">
+      <span class="pdv-res-nome">Adicionar ${t==='produto' ? 'produto' : 'serviço'} avulso<small>Fora do estoque, entra nesta venda</small></span>
+      <span class="pdv-res-est">avulso</span><b>+</b>
+    </div>`).join('') : '';
   const htmlCombos = combos.map(c=>{ const falta = comboFalta(c); return `
     <div class="pdv-res pdv-res-combo${falta?' esgotado':''}"${falta?' aria-disabled="true"':''} onmousedown="event.preventDefault();pdvAdicionarCombo('${c.id}')">
-      <span class="pdv-res-nome">${escapar(c.titulo)}<small>Combo · ${escapar(comboResumo(c))}</small></span>
-      <span class="pdv-res-est${falta?' zero':''}">${falta ? escapar(falta) : 'combo'}</span>
+      <span class="pdv-res-nome">${escapar(c.titulo)}<small>${comboEhKit(c) ? 'Monte seu Kit' : 'Combo'} · ${escapar(comboResumo(c))}</small></span>
+      <span class="pdv-res-est${falta?' zero':''}">${falta ? escapar(falta) : comboEhKit(c) ? 'kit' : 'combo'}</span>
       <b>${fmtBRL(comboPreco(c))}</b>
     </div>`; }).join('');
   const htmlServ = servs.map(sv=>`
@@ -635,7 +676,7 @@ function pdvFiltrar(){
       <span class="pdv-res-est">serviço</span>
       <b>${fmtBRL(sv.valor)}</b>
     </div>`).join('');
-  res.innerHTML = (lista.length || servs.length || combos.length) ? htmlCombos + lista.map(p=>{
+  res.innerHTML = (lista.length || servs.length || combos.length || av) ? htmlAvulso + htmlCombos + lista.map(p=>{
     // disponível = estoque − o que já está nesta venda; sem unidade disponível, a linha fica cinza e não pode ser escolhida
     const est = estoqueDe(p), naVenda = pdv.ativa ? qtdNaVenda(p.id) : 0, disp = est - naVenda;
     const esgotado = disp<=0;
@@ -645,6 +686,22 @@ function pdvFiltrar(){
       <span class="pdv-res-est${esgotado?' zero':''}">${est<=0 ? 'sem estoque' : esgotado ? `todas as ${est} un. já na venda` : (naVenda ? `${disp} de ${est} un.` : est+' un.')}</span>
       <b>${fmtBRL(p.preco||null)}</b>
     </div>`; }).join('') + htmlServ : '<div class="pdv-res vazio">Nenhum produto ou serviço encontrado.</div>';
+}
+/* "Adicionar produto avulso" / "Adicionar serviço avulso" na busca (2.20.0) → 'produto' | 'servico' | null.
+   Vale ao digitar a frase (ou o começo dela, a partir de "adicionar") ou qualquer busca com "avulso". */
+function pdvAvulsoDaBusca(q){
+  const n = String(q||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+  if(n.length<4) return null;
+  const temAvulso = /avuls/.test(n), comeco = 'adicionar'.startsWith(n) || n.startsWith('adicionar');
+  if(!temAvulso && !comeco) return null;
+  if(/serv/.test(n)) return 'servico';
+  if(/prod/.test(n)) return 'produto';
+  return temAvulso || comeco ? 'produto' : null;
+}
+function pdvAvulsoAbrir(tipo){
+  pdvLimparBusca();
+  if(nivelAtual()==='consulta') return;
+  abrirAvulsa(null, tipo==='servico' ? 'servico' : 'produto');
 }
 function pdvEscolher(id){ const p = prod(id); if(p) pdvProdutoLido(p); }
 function pdvLimparBusca(){ document.getElementById('pdvBusca').value = ''; document.getElementById('pdvResultados').innerHTML = ''; }
@@ -658,6 +715,8 @@ function pdvEnter(){
   if(exato){ pdvProdutoLido(exato); return; }
   const svCod = (estado.servicos||[]).find(sv=>sv.codigoBarras && sv.codigoBarras===q);   // código da loja (2.17.0)
   if(svCod){ pdvLimparBusca(); pdvAdicionarServico(svCod.id); return; }
+  const av = pdvAvulsoDaBusca(q);
+  if(av){ pdvAvulsoAbrir(av); return; }   // "Adicionar produto avulso" / "Adicionar serviço avulso" + Enter
   const lista = pdvBuscar(q), servs = pdvBuscarServicos(q), combos = pdvBuscarCombos(q);
   const comboExato = (estado.combos||[]).find(c=>c.titulo.toLowerCase()===ql);
   if(comboExato){ pdvAdicionarCombo(comboExato.id); return; }
@@ -715,12 +774,13 @@ function pdvAdicionarCombo(cid){
   if(!pdv.ativa) pdv = { ...pdvVazio(), ativa:true };
   pdv.consulta = false;
   const falta = comboFalta(c);
-  if(falta){ pdvVisor = { tipo:'erro', titulo:'Combo indisponível', texto:`${c.titulo}: ${falta}.` }; renderPdv(); pdvFocar(); return; }
+  if(falta){ pdvVisor = { tipo:'erro', titulo:comboEhKit(c) ? 'Kit indisponível' : 'Combo indisponível', texto:`${c.titulo}: ${falta}.` }; renderPdv(); pdvFocar(); return; }
+  if(comboEhKit(c)){ kitMontarAbrir(c.id); return; }   // Monte seu Kit: escolhe 1 item de cada etapa
   const iid = uid();
   pdv.combos = pdv.combos || [];
   pdv.combos.push({ iid, cid });
   c.itens.forEach(it=>pdv.itens.push(it.sid ? { sid:it.sid, qtd:it.qtd, cb:iid, cbQtd:it.qtd } : { pid:it.pid, qtd:it.qtd, cb:iid, cbQtd:it.qtd }));
-  pdvVisor = { tipo:'combo', cid };
+  pdvVisor = { tipo:'combo', cid, iid };
   pdvGuardar(); renderPdv(); pdvFocar();
 }
 /* Desfaz o combo (os itens ficam na venda pelo preço normal) */
@@ -737,6 +797,89 @@ function pdvRemoverCombo(iid){
   pdvVisor = { tipo:'livre' };
   pdvGuardar(); renderPdv(); pdvFocar();
 }
+/* ----- Montar kit (PDV, 2.20.0): uma etapa por vez; escolher pelo toque ou lendo o código ----- */
+let kitM = null;   // { cid, passo, escolhas:[{pid|sid}|null] }
+function kitOpcaoLivre(o, escolhas){
+  if(o.sid) return !!servicoDe(o.sid);
+  const p = prod(o.pid);
+  if(!p || p.arquivado || !(p.preco>0)) return false;
+  const jaEscolhidos = (escolhas||[]).filter(x=>x && x.pid===o.pid).length;
+  return estoqueDe(p) - (pdv.ativa ? qtdNaVenda(p.id) : 0) - jaEscolhidos >= 1;
+}
+function kitMontarAbrir(cid){
+  const c = comboDe(cid); if(!c) return;
+  kitM = { cid, passo:0, escolhas:(c.etapas||[]).map(()=>null) };
+  kitMontarRender();
+  abrir('modalKit');
+}
+function kitMontarRender(){
+  const c = comboDe(kitM.cid), etapas = c.etapas||[], n = etapas.length, fim = kitM.passo>=n;
+  document.getElementById('kmTitulo').textContent = 'Montar kit: ' + c.titulo;
+  document.getElementById('kmPassos').innerHTML = etapas.map((e,i)=>{
+    const o = kitM.escolhas[i], p = o && comboItemProd(o);
+    return `<button type="button" class="km-passo${i===kitM.passo?' atual':''}${o?' feito':''}" onclick="kitM.passo=${i};kitMontarRender()">
+      <small>Etapa ${i+1}${e.opcional?' · opcional':''}</small><b>${escapar(e.nome)}</b><span>${p ? escapar(p.nome) : i<kitM.passo ? 'pulada' : '—'}</span></button>`; }).join('');
+  const corpo = document.getElementById('kmCorpo');
+  if(fim){
+    const escolhidos = kitM.escolhas.filter(Boolean);
+    const soma = cent(escolhidos.reduce((s,o)=>{ const p = comboItemProd(o); const pr = p && !p.servico ? promoDoProduto(p) : null; return s + (p ? (p.preco||0) - (pr ? pr.descUnit : 0) : 0); }, 0));
+    const dif = cent((c.preco||0) - soma);
+    corpo.innerHTML = `<div class="km-resumo">
+        ${escolhidos.length ? escolhidos.map(o=>`<div><span>${escapar(comboItemProd(o).nome)}</span></div>`).join('') : '<div class="pm-vazia">Nenhum item escolhido.</div>'}
+      </div>
+      <div class="pdv-previa"><span>Preço do kit</span><b>${fmtBRL(c.preco||0)}</b>${escolhidos.length && dif ? `<small>${dif<0?'−':'+'}${fmtBRL(Math.abs(dif))} em relação aos itens separados</small>` : ''}</div>`;
+    document.getElementById('kmAcoes').innerHTML = `
+      <button class="btn btn-claro" onclick="kitM.passo=${n-1};kitMontarRender()">Voltar</button>
+      <button class="btn btn-amarelo" id="kmConfirmar" onclick="kitMontarConfirmar()" ${escolhidos.length?'':'disabled'}>Adicionar à venda</button>`;
+    setTimeout(()=>{ const b = document.getElementById('kmConfirmar'); if(b && !b.disabled) b.focus(); }, 60);
+    return;
+  }
+  const e = etapas[kitM.passo];
+  const outras = kitM.escolhas.map((x,i)=>i===kitM.passo ? null : x);
+  corpo.innerHTML = `<p class="km-pergunta">Escolha ${e.opcional ? 'até 1 item' : '1 item'} em <b>${escapar(e.nome)}</b></p>
+    <input type="text" id="kmLeitor" class="km-leitor" placeholder="Leia o código ou toque na opção" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();kitMontarLer(this.value)}">
+    <div class="km-opcoes">${(e.opcoes||[]).map((o,j)=>{
+      const p = comboItemProd(o), livre = kitOpcaoLivre(o, outras), sel = kitM.escolhas[kitM.passo] && (o.pid ? kitM.escolhas[kitM.passo].pid===o.pid : kitM.escolhas[kitM.passo].sid===o.sid);
+      return `<button type="button" class="km-opcao${sel?' ativo':''}" ${livre?'':'disabled'} onclick="kitMontarEscolher(${j})">
+        <span>${escapar(p ? p.nome : 'Item removido')}<small>${!p ? '' : o.sid ? 'Serviço' : livre ? estoqueDe(p)+' un. em estoque' : 'sem estoque'}</small></span></button>`; }).join('')}</div>`;
+  document.getElementById('kmAcoes').innerHTML = `
+    ${kitM.passo>0 ? `<button class="btn btn-claro" onclick="kitM.passo--;kitMontarRender()">Voltar</button>` : `<button class="btn btn-claro" onclick="fechar('modalKit')">Cancelar</button>`}
+    ${e.opcional ? `<button class="btn btn-claro" onclick="kitM.escolhas[kitM.passo]=null;kitM.passo++;kitMontarRender()">Pular</button>` : ''}`;
+  setTimeout(()=>{ const l = document.getElementById('kmLeitor'); if(l && matchMedia('(pointer:fine)').matches) l.focus(); }, 60);
+}
+function kitMontarEscolher(j){
+  const e = comboDe(kitM.cid).etapas[kitM.passo], o = e && e.opcoes[j]; if(!o) return;
+  kitM.escolhas[kitM.passo] = o.sid ? { sid:o.sid } : { pid:o.pid };
+  kitM.passo++;
+  kitMontarRender();
+}
+/* leitor USB/câmera dentro da etapa: o código precisa ser de uma das opções da etapa */
+function kitMontarLer(q){
+  q = String(q||'').trim(); if(!q) return;
+  const e = comboDe(kitM.cid).etapas[kitM.passo], ql = q.toLowerCase();
+  const j = (e.opcoes||[]).findIndex(o=>{
+    if(o.sid){ const sv = servicoDe(o.sid); return sv && ((sv.codigoBarras && sv.codigoBarras===q) || sv.nome.toLowerCase()===ql); }
+    const p = prod(o.pid); return p && ((p.codigoBarras && p.codigoBarras===q) || (p.codigo && p.codigo.toLowerCase()===ql) || p.nome.toLowerCase()===ql);
+  });
+  if(j<0){ toast(`Este item não faz parte da etapa “${e.nome}”.`); const l = document.getElementById('kmLeitor'); if(l){ l.value=''; l.focus(); } return; }
+  if(!kitOpcaoLivre(e.opcoes[j], kitM.escolhas.map((x,i)=>i===kitM.passo?null:x))){ toast('Sem estoque deste item.'); return; }
+  kitMontarEscolher(j);
+}
+function kitMontarConfirmar(){
+  const c = comboDe(kitM.cid); if(!c) return;
+  const escolhidos = kitM.escolhas.filter(Boolean);
+  if(!escolhidos.length) return;
+  if(escolhidos.some((o,i)=>!kitOpcaoLivre(o, escolhidos.slice(0,i)))){ toast('Um dos itens ficou sem estoque. Escolha de novo.'); return; }
+  if(!pdv.ativa) pdv = { ...pdvVazio(), ativa:true };
+  const iid = uid();
+  pdv.combos = pdv.combos || [];
+  pdv.combos.push({ iid, cid:c.id });
+  escolhidos.forEach(o=>pdv.itens.push(o.sid ? { sid:o.sid, qtd:1, cb:iid, cbQtd:1 } : { pid:o.pid, qtd:1, cb:iid, cbQtd:1 }));
+  pdvVisor = { tipo:'combo', cid:c.id, iid };
+  kitM = null;
+  fechar('modalKit');
+  pdvGuardar(); renderPdv(); pdvFocar();
+}
 function pdvIniciarCom(pid){ pdv = { ...pdvVazio(), ativa:true }; pdvAdicionar(pid); }
 
 /* ----- Lista da venda ----- */
@@ -744,13 +887,13 @@ function pdvDefinirQtd(i, q){
   const it = pdv.itens[i]; if(!it) return;
   q = parseInt(q);
   if(!q || q<1) q = 1;
-  if(!it.sid){   // serviço não tem estoque
+  if(!it.sid && !it.av){   // serviço e item avulso não têm estoque
     const est = estoqueDe(prod(it.pid)) - qtdNaVenda(it.pid, i);
     if(q>est){ q = Math.max(1, est); toast(`Estoque máximo: ${est} un.`); }
   }
   if(it.cb && q < (it.cbQtd||1)) pdvDesfazerCombo(it.cb, true);
   it.qtd = q;
-  pdvVisor = it.sid ? { tipo:'servico', sid:it.sid, modo:'adicionado' } : { tipo:'produto', pid:it.pid, modo:'adicionado' };
+  pdvVisor = it.av ? { tipo:'avulso', i } : it.sid ? { tipo:'servico', sid:it.sid, modo:'adicionado' } : { tipo:'produto', pid:it.pid, modo:'adicionado' };
   pdvGuardar(); renderPdv();
 }
 function pdvQtd(i, delta){ const it = pdv.itens[i]; if(it) pdvDefinirQtd(i, it.qtd + delta); }
@@ -866,7 +1009,7 @@ function pdvFinalizar(){
     ${r.ajustes.filter(a=>a.valor).map(a=>`<div><span>Combo ${escapar(a.titulo)}</span><b>${a.valor<0?'−':'+'}${fmtBRL(Math.abs(a.valor))}</b></div>`).join('')}
     ${desc>0 ? `<div><span>Descontos</span><b>−${fmtBRL(desc)}</b></div>` : ''}
     <div class="pdv-fin-total"><span>Total</span><b>${fmtBRL(r.total)}</b></div>`;
-  finPag = null; pdvRenderPags();
+  finPag = pdv.pix ? 'pix' : null; pdvRenderPags();   // venda de um Pix recebido: já vem no Pix
   finDividido = false; pdvDividirTela();
   document.getElementById('finData').value = hoje();
   abrir('modalFinalizar');
@@ -907,15 +1050,22 @@ function pdvRenderPags(){
       <kbd>${i+1}</kbd><svg viewBox="0 0 24 24">${p.icone}</svg><span>${p.nome}</span></button>`).join('');
 }
 function pdvEscolherPag(id){ finPag = id; pdvRenderPags(); }
+let pdvPixConfirmado = false;
 function pdvConfirmar(){
   const r = pdvResumo();
   const pg = pdvPagamentoEscolhido(r.total); if(!pg) return;
+  if(pdv.pix && !pdvPixConfirmado && Math.abs(r.total - pdv.pix.valor) > 0.009){
+    pedirConfirmacao(`O total da venda (${brl(r.total)}) é diferente do Pix recebido (${brl(pdv.pix.valor)}). Registrar mesmo assim?`, ()=>{ pdvPixConfirmado = true; pdvConfirmar(); }, 'Total diferente do Pix');
+    return;
+  }
+  pdvPixConfirmado = false;
+  const pixDaVenda = pdv.pix;
   if(!r.linhas.length){ fechar('modalFinalizar'); return; }
   for(const l of r.linhas){
     if(!l.p.servico && qtdNaVenda(l.p.id)>estoqueDe(l.p)){ toast(`Sem estoque suficiente: ${l.p.nome}`); return; }
   }
   const data = val('finData') || hoje(), hora = new Date().toTimeString().slice(0,5), vendaId = uid();
-  const comboDaLinha = l=>{ const a = l.it.cb && r.ajustes.find(x=>x.iid===l.it.cb); return a ? { comboId:a.cid, comboTitulo:a.titulo } : {}; };
+  const comboDaLinha = l=>{ const a = l.it.cb && r.ajustes.find(x=>x.iid===l.it.cb); return a ? { comboId:a.cid, comboTitulo:a.titulo, comboInst:a.iid, ...(a.kit ? { comboKit:true } : {}) } : {}; };
   const antesEst = estoquesAntes(r.linhas.filter(l=>!l.p.servico).map(l=>l.p.id));
   // Desconto da venda repartido entre as linhas na proporção de cada uma (a última leva o resto dos centavos).
   // Assim o preço unitário gravado já é o preço real cobrado, e o lucro das Métricas continua certo.
@@ -927,7 +1077,9 @@ function pdvConfirmar(){
     resto -= liq;
     const liquido = liq/100;
     if(l.p.servico){   // serviço: vira uma movimentação avulsa ligada a esta venda (aparece junto no Histórico)
-      const a = { id:uid(), data, hora, descricao:l.p.nome, tipo:'servico', qtd:l.it.qtd, valor:liquido, ...pg, vendaId, servicoId:l.p.sid, ...comboDaLinha(l) };
+      const a = l.p.av
+        ? { id:uid(), data, hora, descricao:l.p.nome, tipo:l.p.avTipo, qtd:l.it.qtd, valor:liquido, ...pg, vendaId }   // item avulso da venda (2.20.0)
+        : { id:uid(), data, hora, descricao:l.p.nome, tipo:'servico', qtd:l.it.qtd, valor:liquido, ...pg, vendaId, servicoId:l.p.sid, ...comboDaLinha(l) };
       if(l.p.custo>0) a.custo = cent(l.p.custo*l.it.qtd);
       if(liquido < l.bruto - 0.004){ a.precoCheio = l.unit; a.desconto = cent(l.bruto - liquido); }
       estado.avulsas = estado.avulsas || []; estado.avulsas.push(a);
@@ -942,7 +1094,7 @@ function pdvConfirmar(){
   // ajuste do combo (para mais ou para menos): linha própria da venda, sem estoque
   r.ajustes.filter(a=>Math.abs(a.valor)>0.004).forEach(a=>{
     estado.avulsas = estado.avulsas || [];
-    estado.avulsas.push({ id:uid(), data, hora, descricao:`Ajuste do combo ${a.titulo}`, tipo:'combo', qtd:1, valor:a.valor, ...pg, vendaId, comboId:a.cid, comboTitulo:a.titulo });
+    estado.avulsas.push({ id:uid(), data, hora, descricao:`Ajuste do ${a.kit?'kit':'combo'} ${a.titulo}`, tipo:'combo', qtd:1, valor:a.valor, ...pg, vendaId, comboId:a.cid, comboTitulo:a.titulo, comboInst:a.iid, ...(a.kit ? { comboKit:true } : {}) });
   });
   const feita = { total:r.total, unidades:r.unidades, produtos:r.linhas.length, ...pg, nomes:r.linhas.map(l=>l.p.nome) };
   pdv = pdvVazio();
@@ -957,6 +1109,7 @@ function pdvConfirmar(){
   festejar();
   notificarVenda(feita);
   avisarEstoqueBaixo(antesEst);
+  if(pixDaVenda) pixResolver(pixDaVenda.id, 'registrado', vendaId);
   registrarLog('venda', 'Venda', `${feita.produtos} item(ns) · ${textoPagamentos(feita)}${r.ajustes.length ? ' · combo ' + r.ajustes.map(a=>a.titulo).join(', ') : ''}`, feita.total, vendaId);
 }
 
@@ -966,12 +1119,29 @@ function pdvConfirmar(){
    ou venda de um produto sem cadastro. Fica em estado.avulsas = [{id, data, hora, descricao,
    tipo:'servico'|'produto', valor, pagamento}] e entra no Histórico e nas Métricas (sem custo).
    ========================================================= */
-let avEditando = null, avTipoSel = 'servico', avPagSel = null;
+let avEditando = null, avTipoSel = 'servico', avPagSel = null, avNaVenda = false;
+/* Observação (2.20.0): texto livre que aparece no Histórico abaixo da movimentação. Não muda estoque nem valores.
+   Numa venda ou compra em lote, vale para o bloco inteiro (fica gravada em cada item do bloco). */
+function aplicarObs(ref, texto){
+  texto = (texto||'').trim().slice(0,200);
+  const alvo = x=> ref.vendaId ? x.vendaId===ref.vendaId : ref.loteId ? x.loteId===ref.loteId : x===ref;
+  const muda = x=>{ if(texto) x.obs = texto; else delete x.obs; };
+  estado.produtos.forEach(p=>p.movimentacoes.forEach(m=>{ if(alvo(m)) muda(m); }));
+  (estado.avulsas||[]).forEach(a=>{ if(alvo(a)) muda(a); });
+}
 function rotuloTipoAvulsa(t){ return t==='produto' ? 'Produto avulso' : t==='combo' ? 'Combo' : 'Serviço'; }
-function abrirAvulsa(id){
+function abrirAvulsa(id, naVenda){
   const a = id ? (estado.avulsas||[]).find(x=>x.id===id) : null;
   avEditando = a ? a.id : null;
-  document.getElementById('avTitulo').textContent = a ? 'Editar movimentação avulsa' : 'Movimentação avulsa';
+  avNaVenda = !a && !!naVenda;   // 2.20.0: item avulso dentro de uma venda do PDV
+  document.getElementById('avTitulo').textContent = a ? 'Editar movimentação avulsa' : avNaVenda ? (naVenda==='produto' ? 'Produto avulso na venda' : 'Serviço avulso na venda') : 'Movimentação avulsa';
+  document.getElementById('avIntro').textContent = avNaVenda
+    ? 'Item fora do estoque que entra nesta venda junto com os outros (não mexe no estoque). A forma de pagamento é escolhida ao finalizar a venda.'
+    : 'Para receitas que não passam pelo estoque, como xerox, impressão, fichas de jogo, reparos ou um produto sem cadastro. Entra no Histórico e nas Métricas, sem mexer no estoque.';
+  ['avCampoData','avBlocoPag'].forEach(i=>document.getElementById(i).style.display = avNaVenda ? 'none' : '');
+  document.getElementById('avObs').closest('.campo').style.display = avNaVenda ? 'none' : '';
+  document.getElementById('avObs').value = a && a.obs ? a.obs : '';
+  document.getElementById('avSalvar').textContent = avNaVenda ? 'Adicionar à venda' : 'Salvar';
   document.getElementById('avData').value = a ? a.data : hoje();
   document.getElementById('avDesc').value = a ? a.descricao : '';
   const q = a ? (a.qtd||1) : 1;   // valor e custo ficam gravados como total; no formulário aparecem por unidade
@@ -982,7 +1152,7 @@ function abrirAvulsa(id){
   document.getElementById('avCusto').value = a && a.custo>0 ? cent(a.custo/q) : '';
   avulsaCusto();
   avulsaFecharSugestoes();
-  avulsaTipo(a ? a.tipo : 'servico');
+  avulsaTipo(a ? a.tipo : naVenda==='produto' ? 'produto' : 'servico');
   avPagSel = a ? (a.pagamento||null) : null;
   avulsaRenderPags();
   abrir('modalAvulsa');
@@ -1032,26 +1202,38 @@ function avulsaRenderPags(){
 }
 function salvarAvulsa(){
   const data = val('avData'), descricao = val('avDesc').trim(), unit = parseFloat(val('avValor')), qtd = parseInt(val('avQtd'));
-  if(!data){ toast('Informe a data.'); return; }
   if(!descricao){ toast('Escreva uma breve descrição.'); document.getElementById('avDesc').focus(); return; }
   if(!qtd || qtd<1){ toast('Informe a quantidade.'); document.getElementById('avQtd').focus(); return; }
   if(isNaN(unit) || unit<=0){ toast('Informe o valor por unidade.'); document.getElementById('avValor').focus(); return; }
   const valor = cent(unit*qtd);
   const temCusto = document.getElementById('avTemCusto').checked, custo = parseFloat(val('avCusto'));
   if(temCusto && (isNaN(custo) || custo<0)){ toast('Informe o custo, ou desmarque “Houve custo?”.'); document.getElementById('avCusto').focus(); return; }
+  if(avNaVenda){   // entra na venda do PDV; vira movimentação avulsa da venda ao finalizar
+    if(!pdv.ativa) pdv = { ...pdvVazio(), ativa:true };
+    pdv.consulta = false;
+    const av = { tipo:avTipoSel, descricao, unit:cent(unit) };
+    if(temCusto && custo>0) av.custo = cent(custo);
+    pdv.itens.push({ av, qtd });
+    pdvVisor = { tipo:'avulso', i:pdv.itens.length-1 };
+    avNaVenda = false;
+    fechar('modalAvulsa'); pdvGuardar(); renderPdv(); pdvFocar();
+    return;
+  }
+  if(!data){ toast('Informe a data.'); return; }
   if(!avPagSel){ toast('Escolha a forma de pagamento.'); return; }
   estado.avulsas = estado.avulsas || [];
   const dados = { data, descricao, tipo:avTipoSel, qtd, valor, pagamento:avPagSel };   // valor e custo gravados como total
   if(temCusto && custo>0) dados.custo = cent(custo*qtd);
+  const obs = val('avObs').trim();
   if(avEditando){
     const a = estado.avulsas.find(x=>x.id===avEditando);
-    if(a){ Object.assign(a, dados); if(!dados.custo) delete a.custo; if(a.pagamento!=='varios') delete a.pagamentos; }
+    if(a){ Object.assign(a, dados); if(!dados.custo) delete a.custo; if(a.pagamento!=='varios') delete a.pagamentos; aplicarObs(a, obs); }
     registrarLog('edicao', 'Movimentação avulsa editada', `${dados.descricao} · ${dados.qtd} un.`, dados.valor, a && a.vendaId);
     salvar(); fechar('modalAvulsa'); renderViewAtual();
     toast('Movimentação avulsa atualizada.');
     return;
   }
-  estado.avulsas.push({ id:uid(), ...dados, hora:new Date().toTimeString().slice(0,5) });
+  estado.avulsas.push({ id:uid(), ...dados, hora:new Date().toTimeString().slice(0,5), ...(obs ? { obs:obs.slice(0,200) } : {}) });
   salvar(); fechar('modalAvulsa'); renderViewAtual();
   registrarLog('venda', 'Movimentação avulsa', `${descricao} · ${qtd} un. · ${rotuloTipoAvulsa(avTipoSel)} · ${nomePagamento(avPagSel)}`, dados.valor);
   toast('Movimentação avulsa registrada.');
@@ -1087,16 +1269,31 @@ function pdvFotoHtml(p){
 function pdvVisorHtml(){
   const v = pdvVisor;
   if(v.tipo==='combo' && comboDe(v.cid)){   // combo lançado na venda
-    const c = comboDe(v.cid);
+    const c = comboDe(v.cid), aj = v.iid && pdvResumo().ajustes.find(a=>a.iid===v.iid);
+    const nomes = v.iid ? pdv.itens.filter(x=>x.cb===v.iid).map(x=>{ const p = itemDaVenda(x); return p ? p.nome : ''; }).filter(Boolean).join(' + ') : '';
     return `<div class="pdv-visor-in adicionado${pdv.ativa?' faixa':''}">
       <div class="pdv-faixa">
         <div class="pdv-foto pdv-foto-serv"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1.5S10 8 12 8zM12 8c2-4 6-4 6-1.5S14 8 12 8z"/></svg></div>
         <div class="pdv-info">
-          <div class="pdv-marca">Combo</div>
+          <div class="pdv-marca">${comboEhKit(c) ? 'Kit' : 'Combo'}</div>
           <div class="pdv-nome">${escapar(c.titulo)}</div>
-          <div class="pdv-sub">${escapar(comboResumo(c))}</div>
+          <div class="pdv-sub">${escapar(nomes || comboResumo(c))}</div>
         </div>
-        <div class="pdv-precos"><div class="pdv-preco">${fmtBRL(comboPreco(c))}</div></div>
+        <div class="pdv-precos"><div class="pdv-preco">${fmtBRL(aj ? aj.preco : comboPreco(c))}</div></div>
+      </div>
+    </div>`;
+  }
+  if(v.tipo==='avulso' && pdv.itens[v.i] && pdv.itens[v.i].av){   // item avulso lançado na venda (2.20.0)
+    const a = pdv.itens[v.i].av;
+    return `<div class="pdv-visor-in adicionado${pdv.ativa?' faixa':''}">
+      <div class="pdv-faixa">
+        <div class="pdv-foto pdv-foto-serv"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+        <div class="pdv-info">
+          <div class="pdv-marca">${a.tipo==='servico' ? 'Serviço avulso' : 'Produto avulso'}</div>
+          <div class="pdv-nome">${escapar(a.descricao)}</div>
+          <div class="pdv-sub">Fora do estoque</div>
+        </div>
+        <div class="pdv-precos"><div class="pdv-preco">${fmtBRL(a.unit)}</div></div>
       </div>
     </div>`;
   }
@@ -1223,7 +1420,7 @@ function renderPdv(){
     combosFeitos.add(l.it.cb);
     const a = r.ajustes.find(x=>x.iid===l.it.cb); if(!a) return '';
     return `<div class="pdv-item pdv-combo-cab">
-      <div class="pdv-item-nome"><span>${escapar(a.titulo)}</span><em class="pdv-combo-tag">Combo</em></div>
+      <div class="pdv-item-nome"><span>${escapar(a.titulo)}</span><em class="pdv-combo-tag">${a.kit ? 'Kit' : 'Combo'}</em></div>
       <div></div><div class="pdv-col-unit"></div>
       <div class="pdv-item-total">${fmtBRL(a.preco)}${a.valor ? `<small>${a.valor<0?'−':'+'}${fmtBRL(Math.abs(a.valor))} no combo</small>` : ''}</div>
       <span></span>
@@ -1232,7 +1429,7 @@ function renderPdv(){
   };
   document.getElementById('pdvLista').innerHTML = r.linhas.length ? [...r.linhas].reverse().map(l=>cabCombo(l) + `
     <div class="pdv-item${l.it.cb?' pdv-item-combo':''}${(pdvVisor.tipo==='produto' && pdvVisor.pid===l.p.id && pdvVisor.modo==='adicionado') || (pdvVisor.tipo==='servico' && l.p.sid===pdvVisor.sid) ? ' atual':''}" title="${escapar(l.p.nome)}${l.p.marca?' · '+escapar(l.p.marca):''}">
-      <div class="pdv-item-nome"><span>${escapar(l.p.nome)}</span>${l.p.servico?'<em class="pdv-serv-tag">Serviço</em>':''}${l.promo?`<em class="pdv-promo-tag" title="Promoção: ${escapar(l.promo.titulo)}">${escapar(rotuloPromoCurto(l.promo))}</em>`:''}</div>
+      <div class="pdv-item-nome"><span>${escapar(l.p.nome)}</span>${l.p.av?'<em class="pdv-serv-tag">Avulso</em>':l.p.servico?'<em class="pdv-serv-tag">Serviço</em>':''}${l.promo?`<em class="pdv-promo-tag" title="Promoção: ${escapar(l.promo.titulo)}">${escapar(rotuloPromoCurto(l.promo))}</em>`:''}</div>
       <div class="pdv-qtd">
         <button type="button" onclick="pdvQtd(${l.i},-1)" aria-label="Diminuir">−</button>
         <input type="number" min="1" value="${l.it.qtd}" onchange="pdvDefinirQtd(${l.i},this.value)" onkeydown="if(event.key==='Enter')this.blur()" aria-label="Quantidade">
@@ -1250,6 +1447,7 @@ function renderPdv(){
   document.getElementById('pdvTotais').innerHTML = `
     <div class="pdv-tl"><span>Itens</span><b>${r.linhas.length} produto(s) · ${r.unidades} un.</b></div>
     <div class="pdv-tl"><span>Subtotal</span><b>${fmtBRL(r.bruto)}</b></div>
+    ${pdv.pix ? `<div class="pdv-tl pdv-tl-pix"><span>Pix recebido ${escapar(pdv.pix.hora||'')}</span><b>${brl(pdv.pix.valor)}</b><button type="button" onclick="pdvTirarPix()" title="Esta venda não é deste Pix">não é deste Pix</button></div>` : ''}
     ${r.ajuste ? `<div class="pdv-tl${r.ajuste<0?' desc':''}"><span>Combos</span><b>${r.ajuste<0?'−':'+'}${fmtBRL(Math.abs(r.ajuste))}</b></div>` : ''}
     ${descontos>0 ? `<div class="pdv-tl desc"><span>Descontos</span><b>−${fmtBRL(descontos)}</b></div>` : ''}
     <div class="pdv-tl total"><span>Total</span><b>${fmtBRL(r.total)}</b></div>`;
@@ -1793,9 +1991,7 @@ function ppDados(p){
   const cats = estado.categorias.map(c=>`<option>${escapar(c)}</option>`).join('');
   return `
     <div class="campo"><label>Código de barras (opcional)</label>
-      <div style="display:flex;gap:8px"><input type="text" id="dpCodigoBarras" value="${escapar(p.codigoBarras||'')}" placeholder="EAN/UPC — o leitor USB digita aqui" style="flex:1" inputmode="numeric">
-        <button type="button" class="btn btn-claro btn-mini so-celular" onclick="abrirScanner('dpCodigoBarras')">Escanear</button></div>
-      <div class="cod-loja"><button type="button" onclick="codigoLojaGerar('dpCodigoBarras')">Gerar código da loja</button><button type="button" onclick="etiquetaImprimir('dpCodigoBarras', val('dpNome'))">Imprimir etiqueta</button></div>
+      <div class="cod-campo"><input type="text" id="dpCodigoBarras" value="${escapar(p.codigoBarras||'')}" placeholder="EAN/UPC — o leitor USB digita aqui" inputmode="numeric"><button type="button" class="btn btn-claro cod-btn so-celular" onclick="abrirScanner('dpCodigoBarras')" title="Ler o código com a câmera" aria-label="Ler o código com a câmera"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg></button><button type="button" class="btn btn-claro cod-btn" onclick="codigoLojaGerar('dpCodigoBarras')" title="Gerar código da loja" aria-label="Gerar código da loja"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="btn btn-claro cod-btn" onclick="etiquetaImprimir('dpCodigoBarras', val('dpNome'))" title="Imprimir etiqueta" aria-label="Imprimir etiqueta"><svg viewBox="0 0 24 24"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg></button></div>
     </div>
     <div class="campo"><label>Nome do produto</label><input type="text" id="dpNome" value="${escapar(p.nome)}"></div>
     <div class="linha-campos">
@@ -2277,13 +2473,13 @@ function renderHistorico(){
     p.movimentacoes.forEach(m=>{
       const v = valorMov(m);
       linhas.push({ pid:p.id, mid:m.id, m, nome:p.nome, marca:p.marca, categoria:p.categoria,
-                    data:m.data, qtd:m.qtd, v, tipoF:tipoFiltroMov(m), arquivado:!!p.arquivado });
+                    data:m.data, qtd:m.qtd, v, tipoF:tipoFiltroMov(m) });
     });
   });
   (estado.avulsas||[]).forEach(a=>{
     const m = { ...a, tipo:'avulsa' };
-    linhas.push({ pid:'', mid:a.id, m, avulsa:true, nome:a.descricao, marca:'', categoria: rotuloTipoAvulsa(a.tipo),
-                  data:a.data, qtd:a.qtd||1, v:valorMov(m), tipoF:'venda', arquivado:false });
+    linhas.push({ pid:'', mid:a.id, m, avulsa:true, ajusteCombo:a.tipo==='combo', nome:a.descricao, marca:'', categoria: rotuloTipoAvulsa(a.tipo),
+                  data:a.data, qtd:a.qtd||1, v:valorMov(m), tipoF:'venda' });
   });
 
   linhas = linhas.filter(l=>{
@@ -2349,48 +2545,89 @@ function renderHistorico(){
   const linhaHtml = (l, noGrupo)=>{ const c = classeMov(l.m); return `
       <div class="hx-linha${noGrupo?' hx-item':''}${l.m.vendaId && nivelAtual()==='gerente'?' hx-editavel':''}" data-pid="${l.pid}" data-mid="${l.mid}"${l.avulsa?' data-avulsa="1"':''}${l.m.vendaId?` data-venda="${l.m.vendaId}"`:''} title="${l.m.vendaId && nivelAtual()==='gerente' ? 'Toque para editar a venda; toque e segure para editar só este item' : 'Toque e segure para editar'}">
         <div class="hx-mov">${noGrupo ? '' : tagMov(l.m) + horaMov(l.m)}</div>
-        <div class="hx-prod">${escapar(l.nome)}${l.arquivado?' <span class="badge-arquivado">Arquivado</span>':''}${l.marca?`<small>${escapar(l.marca)}</small>`:''}</div>
+        <div class="hx-prod">${escapar(l.nome)}${l.marca?`<small>${escapar(l.marca)}</small>`:''}</div>
         <div class="col-cat"><span class="cat">${escapar(l.categoria)}</span></div>
         <div class="num col-qtd">${l.qtd}</div>
         <div class="num hx-valor ${l.v?c:''}">${valorHtml(l.v, l.qtd)}<span class="hx-qtd-m">${l.qtd} un.</span></div>
       </div>`; };
-  const grupoHtml = b=>{
+  // Combo/kit da venda (2.20.0): os itens e o ajuste viram uma entrada só (o combo conta como 1 item)
+  const entradasDo = b=>{
+    const out = [], porCb = {};
+    b.itens.forEach(l=>{
+      const m = l.m;
+      if(!(m.vendaId && m.comboId)){ out.push(l); return; }
+      const k = m.vendaId + ':' + (m.comboInst || m.comboId);
+      let e = porCb[k];
+      if(!e){ e = { combo:true, chave:m.comboInst || m.comboId, vendaId:m.vendaId, titulo:m.comboTitulo || 'Combo', kit:!!m.comboKit, itens:[], todas:[], ajuste:0 }; porCb[k] = e; out.push(e); }
+      e.todas.push(l);
+      if(l.ajusteCombo) e.ajuste = cent(e.ajuste + (l.v ? l.v.total : 0)); else e.itens.push(l);
+      if(!l.ajusteCombo && !e.m0) e.m0 = m;
+    });
+    out.forEach(e=>{ if(e.combo){ e.m0 = e.m0 || e.todas[0].m; e.total = cent(e.todas.reduce((s,l)=>s+(l.v?l.v.total:0),0)); } });
+    return out;
+  };
+  const gerente = nivelAtual()==='gerente';
+  const comboHtml = (e, noGrupo)=>{
+    const nomes = e.itens.map(l=>(l.qtd>1 ? l.qtd+'× ' : '') + l.nome).join(' + ');
+    return `
+      <div class="hx-linha hx-combo${noGrupo?' hx-item':''}${gerente?' hx-editavel':''}" data-combo="${escapar(e.chave)}" data-venda="${e.vendaId}" title="${gerente ? 'Toque para editar a venda' : 'Toque e segure para excluir o combo inteiro'}">
+        <div class="hx-mov">${noGrupo ? '' : tagMov(e.m0) + horaMov(e.m0)}</div>
+        <div class="hx-prod">${escapar(e.titulo)}${nomes?`<small class="hx-cb-itens">${escapar(nomes)}</small>`:''}</div>
+        <div class="col-cat"><span class="cat">${e.kit ? 'Kit' : 'Combo'}</span></div>
+        <div class="num col-qtd">1</div>
+        <div class="num hx-valor ${e.total<0?'neg':'pos'}"><b>${e.total>0?'+':e.total<0?'−':''}${fmtBRL(Math.abs(e.total))}</b>${e.ajuste ? `<small>${e.ajuste<0?'−':'+'}${fmtBRL(Math.abs(e.ajuste))} no ${e.kit?'kit':'combo'}</small>` : ''}<span class="hx-qtd-m">1 un.</span></div>
+      </div>`;
+  };
+  const entradaHtml = (e, noGrupo)=> e.combo ? comboHtml(e, noGrupo) : linhaHtml(e, noGrupo);
+  const obsDe = itens=>{ const l = itens.find(x=>x.m.obs); return l ? `<div class="hx-obs"><b>Obs.:</b> ${escapar(l.m.obs)}</div>` : ''; };
+  const grupoHtml = (b, ents)=>{
     const m0 = b.itens[0].m, c = classeMov(m0);
-    const qtd = b.itens.reduce((s,l)=>s+l.qtd,0);
+    const qtd = ents.reduce((s,e)=>s+(e.combo?1:e.qtd),0);
     const total = b.itens.reduce((s,l)=>s+(l.v?l.v.total:0),0);
     const temValor = b.itens.some(l=>l.v);
     const sub = m0.tipo==='entrada' && m0.fornecedor ? escapar(m0.fornecedor) : '';   // o horário fica embaixo do selo
-    const editavel = m0.vendaId && nivelAtual()==='gerente';
+    const editavel = m0.vendaId && gerente;
     return `<div class="hx-grupo">
       <div class="hx-linha hx-grupo-cab${editavel?' hx-editavel':''}"${editavel?` onclick="editarVendaAbrir('${m0.vendaId}')" title="Editar esta venda"`:''}>
         <div class="hx-mov">${tagMov(m0)}${horaMov(m0)}</div>
-        <div class="hx-prod">${b.itens.length} ${b.itens.some(l=>l.avulsa)?'itens':'produtos'}${editavel?' <span class="hx-editar">Editar venda</span>':''}${sub?`<small>${sub}</small>`:''}</div>
+        <div class="hx-prod">${ents.length} ${ents.some(e=>e.combo || e.avulsa)?'itens':'produtos'}${editavel?' <span class="hx-editar">Editar venda</span>':''}${sub?`<small>${sub}</small>`:''}</div>
         <div class="col-cat"></div>
         <div class="num col-qtd">${qtd}</div>
         <div class="num hx-valor ${temValor?c:''}">${temValor ? `<b>${total>0?'+':total<0?'−':''}${fmtSem(total)}</b>` : '<span class="hx-sem">—</span>'}<span class="hx-qtd-m">${qtd} un.</span></div>
       </div>
-      ${b.itens.map(l=>linhaHtml(l, true)).join('')}
+      ${ents.map(e=>entradaHtml(e, true)).join('')}
+      ${obsDe(b.itens)}
     </div>`;
+  };
+  const blocoHtml = b=>{
+    const ents = entradasDo(b);
+    if(ents.length>1) return grupoHtml(b, ents);
+    return `<div class="hx-solo">${entradaHtml(ents[0], false)}${obsDe(b.itens)}</div>`;
   };
 
   cont.innerHTML = dias.map(d=>{
-    const conta = d.itens.filter(l=>l.v && !l.v.foraCaixa).map(l=>l.v.total);
-    const entra = conta.filter(v=>v>0).reduce((s,v)=>s+v,0), sai = conta.filter(v=>v<0).reduce((s,v)=>s+v,0), saldo = entra + sai;
+    // o ajuste do combo (desconto) não é uma saída: ele diminui o que entrou com a venda (2.20.0)
+    let entra = 0, sai = 0;
+    d.itens.forEach(l=>{ if(!l.v || l.v.foraCaixa) return; const v = l.v.total; if(v>0 || l.ajusteCombo) entra += v; else sai += v; });
+    entra = cent(entra); sai = cent(sai); const saldo = cent(entra + sai);
     const ds = dataDe(d.data), sem = ['dom','seg','ter','qua','qui','sex','sáb'][ds.getDay()];
     return `<div class="hx-dia">
       <div class="hx-data"><span>${fmtData(d.data)} <small>${sem}</small></span><i></i>
         <button class="hx-copiar" onclick="copiarDiaHistorico('${d.data}')" title="Copiar as movimentações deste dia em texto" aria-label="Copiar as movimentações deste dia">
           <svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button></div>
-      ${blocosDo(d.itens).map(b=> b.itens.length>1 ? grupoHtml(b) : linhaHtml(b.itens[0], false)).join('')}
+      ${blocosDo(d.itens).map(blocoHtml).join('')}
       <div class="hx-saldo">
         ${entra && sai ? `<span>Entradas <b class="pos">+${fmtSem(entra)}</b></span><span>Saídas <b class="neg">−${fmtSem(sai)}</b></span>` : ''}
         <span>Saldo no dia <b class="${saldo>0?'pos':saldo<0?'neg':''}">${sinal(saldo)}${fmtSem(saldo)}</b></span>
       </div>
     </div>`;
   }).join('');
-  if(nivelAtual()!=='consulta')   // Só consulta: sem edição
+  if(nivelAtual()!=='consulta'){   // Só consulta: sem edição
     cont.querySelectorAll('.hx-linha[data-mid]').forEach(el=>
       toqueLongo(el, ()=> el.dataset.avulsa ? pedirEdicaoAvulsa(el.dataset.mid) : pedirEdicaoMov(el.dataset.pid, el.dataset.mid)));
+    // combo: os itens não são editados um a um; o combo sai inteiro (2.20.0)
+    cont.querySelectorAll('.hx-combo').forEach(el=>toqueLongo(el, ()=>pedirEdicaoCombo(el.dataset.venda, el.dataset.combo)));
+  }
   // Gerente (2.16.0): tocar num item de uma venda do PDV abre a edição da venda inteira
   if(nivelAtual()==='gerente')
     cont.querySelectorAll('.hx-linha[data-venda]').forEach(el=>el.addEventListener('click', ()=>{
@@ -2416,7 +2653,24 @@ function copiarDiaHistoricoTexto(data){
   let total = 0, lucroT = 0;
   const ds = dataDe(data);
   const sinal = v=> (v<0 ? '−' : '+') + fmtBRL(Math.abs(v));
-  const linhasTxt = [...itens].sort((a,b)=>(a.m.hora||'').localeCompare(b.m.hora||'')).map(l=>{
+  // combo/kit (2.20.0): uma linha só, com os itens entre parênteses
+  const ents = [], porCb = {};
+  [...itens].sort((a,b)=>(a.m.hora||'').localeCompare(b.m.hora||'')).forEach(l=>{
+    const m = l.m;
+    if(!(m.vendaId && m.comboId)){ ents.push(l); return; }
+    const k = m.vendaId + ':' + (m.comboInst || m.comboId);
+    let e = porCb[k];
+    if(!e){ e = { combo:true, titulo:m.comboTitulo || 'Combo', nomes:[], valor:0, custo:0, m }; porCb[k] = e; ents.push(e); }
+    e.valor += l.v ? l.v.total : 0;
+    e.custo += m.tipo==='avulsa' ? (m.custo||0) : (custos.get(m.id)||0);
+    if(!l.ajusteCombo) e.nomes.push((l.qtd>1 ? l.qtd+'× ' : '') + l.nome);
+  });
+  const linhasTxt = ents.map(l=>{
+    if(l.combo){
+      const lucro = l.valor - l.custo;
+      total += l.valor; lucroT += lucro;
+      return [`${l.titulo}${l.nomes.length ? ' ('+l.nomes.join(' + ')+')' : ''}`, semLucro ? fmtBRL(l.valor) : `${fmtBRL(l.valor)} (${sinal(lucro)})`, textoPagamentos(l.m)].filter(Boolean).join(' · ');
+    }
     const m = l.m, venda = ehVendaMov(m);
     const valor = l.v ? l.v.total : null;
     const partes = [l.nome];
@@ -2434,7 +2688,7 @@ function copiarDiaHistoricoTexto(data){
   });
   const texto = [`Movimentações de ${fmtData(data)} (${SEMANA_EXTENSO[ds.getDay()].toLowerCase()})`, ...linhasTxt,
     total ? `Total de vendas: ${fmtBRL(total)}${semLucro ? '' : ` (${sinal(lucroT)})`}` : ''].filter(Boolean).join('\n');
-  copiarTexto(texto, `${itens.length} movimentação(ões) de ${fmtData(data)} copiada(s).`);
+  copiarTexto(texto, `${ents.length} movimentação(ões) de ${fmtData(data)} copiada(s).`);
 }
 function copiarTexto(texto, aviso){
   const ok = ()=>toast(aviso || 'Copiado.');
@@ -2499,6 +2753,9 @@ function abrirEdicaoMov(pid, mid){
     <div class="campo" id="emCampoRecebido"><label style="display:flex;align-items:center;gap:8px;font-weight:600">
       <input type="checkbox" id="emRecebido" style="width:auto" ${m.recebido?'checked':''} onchange="ajustarEdicaoMov()"> Já recebido</label></div>
     `}
+    <div class="campo campo-obs"><label>Observação (opcional)</label>
+      <textarea id="emObs" maxlength="200" rows="2" placeholder="Ex: produto veio com a caixa amassada">${escapar(m.obs||'')}</textarea>
+      <div class="dica">Só um lembrete: aparece no Histórico, abaixo ${m.vendaId ? 'da venda' : m.loteId ? 'da compra' : 'da movimentação'}. Não muda o estoque nem os valores.</div></div>
     <div class="rodape-modal">
       <button class="btn btn-claro" onclick="fechar('modalEditMov')">Cancelar</button>
       <button class="btn btn-amarelo" onclick="salvarEdicaoMov()">Salvar alterações</button>
@@ -2611,7 +2868,9 @@ function salvarEdicaoMov(){
     if(m.recebido && !m.dataRecebimento) m.dataRecebimento = hoje();
     if(m.recebido===false) delete m.recebido;
   }
-  registrarLog('edicao', 'Movimentação editada', `${p.nome} · ${rotuloMov(m)} de ${fmtData(m.data)} · ${antesTxt} → ${m.qtd} un.${m.tipo==='entrada' ? ' a '+brl(m.custoUnit) : m.precoVenda ? ' a '+brl(m.precoVenda) : ''}`, null, m.vendaId);
+  const obsAntes = m.obs||'', obsNova = val('emObs').trim();
+  if(obsNova!==obsAntes) aplicarObs(m, obsNova);
+  registrarLog('edicao', 'Movimentação editada', `${p.nome} · ${rotuloMov(m)} de ${fmtData(m.data)} · ${antesTxt} → ${m.qtd} un.${m.tipo==='entrada' ? ' a '+brl(m.custoUnit) : m.precoVenda ? ' a '+brl(m.precoVenda) : ''}${obsNova!==obsAntes ? ' · observação '+(obsNova ? 'alterada' : 'apagada') : ''}`, null, m.vendaId);
   salvar(); fechar('modalEditMov');
   render(); renderHistorico(); if(aberto('modalMov')) renderMov();
   toast('Movimentação atualizada.');
@@ -2899,7 +3158,8 @@ function renderViewAtual(){
    ========================================================= */
 function renderConfig(){
   nivelRenderConfig(); senhaRenderAviso();
-  syncRenderConfig(); pushRenderConfig(); sandboxTela(); renderPromocoes(); servicosTela(); inventarioResumo(); dispositivosRender(); renderCombos();
+  syncRenderConfig(); pushRenderConfig(); sandboxTela(); renderPromocoes(); servicosTela(); inventarioResumo(); dispositivosRender(); renderCombos(); leitorRenderConfig();
+  if(viewAtual==='loja') pixCarregar();
   catEditando = null; renderCategorias();
   const u = estado.config && estado.config.ultimoBackup;
   const el = document.getElementById('cfgUltimoBackup');
@@ -3108,7 +3368,7 @@ function pdvMenuAcao(fn){ fecharFab(); fn(); }
    ========================================================= */
 let dsPeriodo = { tipo:'mes', ref:hoje() };
 let dsRanking = 'unidades';   // produtos mais vendidos: 'unidades' | 'faturamento'
-const DS_COR = { fat:'#2a78d6', lucro:'#eda100', neutro:'#D6D3CA' };   // paleta validada (CVD ok)
+const DS_COR = { fat:'#2a78d6', lucro:'#eda100', aq:'#d6453d', neutro:'#D6D3CA' };   // aquisições: vermelho tracejado (2.20.0)   // paleta validada (CVD ok)
 const DS_DIAS_PARADO = 30;
 const SEMANA = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 const SEMANA_CURTA = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
@@ -3162,6 +3422,17 @@ function vendasDe(de, ate){
   });
   return lista;
 }
+/* Aquisições (compras de mercadoria, sem o inventário) no período — 2.20.0 */
+function aquisicoesDe(de, ate){
+  const lista = [];
+  estado.produtos.forEach(p=>p.movimentacoes.forEach(m=>{
+    if(m.tipo!=='entrada' || m.inicial) return;
+    if(de && m.data<de) return;
+    if(ate && m.data>ate) return;
+    lista.push({ data:m.data, valor:cent(m.qtd*(m.custoUnit||0)), qtd:m.qtd, k:m.loteId || m.id });
+  }));
+  return lista;
+}
 function soma(lista, k){ return lista.reduce((s,x)=>s+(x[k]||0),0); }
 /* "5 un. e 2 serviços" — unidades de produto e serviços somados separadamente */
 function fmtQtd(x){
@@ -3201,6 +3472,7 @@ function renderDesempenho(){
   const umDia = !!de && de===ate;   // um dia só: "Dias da semana" e "Melhores datas" não dizem nada
 
   const fat = soma(vendas,'receita'), custo = soma(vendas,'custo'), lucro = fat-custo;
+  const aqs = aquisicoesDe(de, ate);
   const margem = fat>0 ? lucro/fat*100 : NaN;
 
   cont.innerHTML = `
@@ -3210,7 +3482,8 @@ function renderDesempenho(){
       <div class="ds-tile"><span>Lucro bruto</span><b class="${lucro<0?'neg':''}">${fmtBRL(lucro)}</b></div>
       <div class="ds-tile"><span>Margem</span><b class="${margem<0?'neg':''}">${fmtPctDs(margem)}</b></div>
     </div>
-    ${dsBlocoEvolucao(vendas, de, ate)}
+    ${dsBlocoEvolucao(vendas, de, ate, aqs)}
+    ${dsBlocoAquisicoes(fat, lucro, aqs)}
     ${dsBlocoVendas(vendas, umDia)}
     ${umDia ? '' : `<div class="ds-grade">
       ${dsBlocoSemana(vendas, de, ate)}
@@ -3232,7 +3505,24 @@ function renderDesempenho(){
 
 /* ----- Evolução no tempo (linha: faturamento e lucro, um eixo só em R$) ----- */
 let dsSerie = null;
-function dsBlocoEvolucao(vendas, de, ate){
+/* ----- Aquisições × caixa e lucro (2.20.0) ----- */
+function dsBlocoAquisicoes(fat, lucro, aqs){
+  const aq = cent(soma(aqs,'valor'));
+  if(!aqs.length) return '';
+  const compras = new Set(aqs.map(x=>x.k)).size, un = soma(aqs,'qtd');
+  const caixa = cent(fat - aq), ret = aq>0 ? lucro/aq*100 : NaN;
+  return `<div class="ds-card">
+    <div class="ds-cab"><div><h3>Aquisições</h3><small>O dinheiro que saiu para comprar mercadoria no período, comparado com as vendas e o lucro</small></div></div>
+    <div class="ds-tiles ds-aq-tiles">
+      <div class="ds-tile"><span>Total em aquisições</span><b>${fmtBRL(aq)}</b><small>${compras} ${compras===1?'compra':'compras'} · ${un} un.</small></div>
+      <div class="ds-tile"><span>Caixa do período</span><b class="${caixa<0?'neg':''}">${caixa<0?'−':''}${fmtBRL(Math.abs(caixa))}</b><small>vendas ${fmtBRL(fat)} − aquisições ${fmtBRL(aq)}</small></div>
+      <div class="ds-tile"><span>Retorno das compras</span><b class="${ret<0?'neg':''}">${fmtPctDs(ret)}</b><small>${isFinite(ret) ? `a cada R$ 100 em compras, ${fmtBRL(Math.max(0,ret))} de lucro nas vendas` : ''}</small></div>
+    </div>
+    <p class="ds-aq-nota">O lucro usa o custo do que foi vendido. As aquisições repõem o estoque e podem ser vendidas depois: um mês de compras grandes pode deixar o caixa negativo mesmo com lucro.</p>
+  </div>`;
+}
+function dsBlocoEvolucao(vendas, de, ate, aqs){
+  aqs = aqs || [];
   const ini = de || vendas.reduce((a,v)=>v.data<a?v.data:a, vendas[0].data);
   let fim = ate || vendas.reduce((a,v)=>v.data>a?v.data:a, vendas[0].data);
   if(fim > hoje()) fim = hoje();   // período atual: o gráfico para em hoje (sem dias futuros zerados)
@@ -3250,10 +3540,13 @@ function dsBlocoEvolucao(vendas, de, ate){
   }
   const idx = new Map(pontos.map((p,i)=>[p.chave,i]));
   vendas.forEach(v=>{ const i = idx.get(porMes ? v.data.slice(0,7) : v.data); if(i==null) return; pontos[i].fat+=v.receita; pontos[i].lucro+=v.lucro; pontos[i].qtd=(pontos[i].qtd||0)+v.qtd; pontos[i].qtdS=(pontos[i].qtdS||0)+v.qtdS; });
+  pontos.forEach(p=>p.aq = 0);
+  aqs.forEach(a=>{ const i = idx.get(porMes ? a.data.slice(0,7) : a.data); if(i!=null) pontos[i].aq += a.valor; });
+  const temAq = aqs.length>0;
   dsSerie = { pontos, porMes };
   return `<div class="ds-card">
-    <div class="ds-cab"><div><h3>Evolução no tempo</h3><small>${porMes?'Por mês':'Por dia'} · faturamento e lucro</small></div>
-      <div class="ds-legenda"><span><i style="background:${DS_COR.fat}"></i>Faturamento</span><span><i style="background:${DS_COR.lucro}"></i>Lucro</span></div></div>
+    <div class="ds-cab"><div><h3>Evolução no tempo</h3><small>${porMes?'Por mês':'Por dia'} · faturamento, lucro${temAq?' e aquisições':''}</small></div>
+      <div class="ds-legenda"><span><i style="background:${DS_COR.fat}"></i>Faturamento</span><span><i style="background:${DS_COR.lucro}"></i>Lucro</span>${temAq?`<span><i class="ds-leg-tracejado" style="color:${DS_COR.aq}"></i>Aquisições</span>`:''}</div></div>
     <div class="ds-linha-wrap" id="dsLinha">${svgLinha(pontos)}</div>
   </div>`;
 }
@@ -3261,7 +3554,8 @@ function svgLinha(pontos){
   const W = Math.max(300, Math.min(944, (document.getElementById('dsConteudo')?.clientWidth||900) - 34)), H = 220;
   const m = { l:58, r:16, t:14, b:26 };
   const iw = W-m.l-m.r, ih = H-m.t-m.b;
-  const maxV = topoEixo(Math.max(...pontos.map(p=>Math.max(p.fat,p.lucro)), 0));
+  const maxV = topoEixo(Math.max(...pontos.map(p=>Math.max(p.fat,p.lucro,p.aq||0)), 0));
+  const temAq = pontos.some(p=>p.aq>0);
   const minV = Math.min(0, ...pontos.map(p=>p.lucro));
   const minE = minV<0 ? -topoEixo(-minV) : 0;
   const y = v=> m.t + ih - (v-minE)/(maxV-minE)*ih;
@@ -3274,15 +3568,17 @@ function svgLinha(pontos){
   const caminho = k=> pontos.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(p[k]).toFixed(1)}`).join('');
   const area = `M${x(0)},${y(Math.max(0,minE))}` + pontos.map((p,i)=>`L${x(i).toFixed(1)},${y(p.fat).toFixed(1)}`).join('') + `L${x(pontos.length-1)},${y(Math.max(0,minE))}Z`;
   const ult = pontos.length-1;
-  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Faturamento e lucro ${dsSerie&&dsSerie.porMes?'por mês':'por dia'}">
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Faturamento, lucro${temAq?' e aquisições':''} ${dsSerie&&dsSerie.porMes?'por mês':'por dia'}">
     ${grade}${rot}
     <path d="${area}" fill="${DS_COR.fat}" opacity=".1"/>
     <path d="${caminho('fat')}" fill="none" stroke="${DS_COR.fat}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
     <path d="${caminho('lucro')}" fill="none" stroke="${DS_COR.lucro}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${temAq ? `<path d="${caminho('aq')}" fill="none" stroke="${DS_COR.aq}" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${x(ult)}" cy="${y(pontos[ult].aq)}" r="4" fill="${DS_COR.aq}" stroke="#fff" stroke-width="2"/>` : ''}
     <circle cx="${x(ult)}" cy="${y(pontos[ult].fat)}" r="4" fill="${DS_COR.fat}" stroke="#fff" stroke-width="2"/>
     <circle cx="${x(ult)}" cy="${y(pontos[ult].lucro)}" r="4" fill="${DS_COR.lucro}" stroke="#fff" stroke-width="2"/>
     <g id="dsCruz" style="display:none"><line class="ds-cruz" y1="${m.t}" y2="${m.t+ih}"/>
-      <circle class="ds-cruz-f" r="5" fill="${DS_COR.fat}" stroke="#fff" stroke-width="2"/><circle class="ds-cruz-l" r="5" fill="${DS_COR.lucro}" stroke="#fff" stroke-width="2"/></g>
+      <circle class="ds-cruz-f" r="5" fill="${DS_COR.fat}" stroke="#fff" stroke-width="2"/><circle class="ds-cruz-l" r="5" fill="${DS_COR.lucro}" stroke="#fff" stroke-width="2"/>${temAq?`<circle class="ds-cruz-a" r="5" fill="${DS_COR.aq}" stroke="#fff" stroke-width="2"/>`:''}</g>
     <rect id="dsCaptura" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"
       data-ml="${m.l}" data-iw="${iw}" data-n="${pontos.length}" data-min="${minE}" data-max="${maxV}" data-t="${m.t}" data-ih="${ih}"/>
   </svg>`;
@@ -3303,9 +3599,11 @@ function ligarCrosshair(){
     g.querySelector('line').setAttribute('x1',X); g.querySelector('line').setAttribute('x2',X);
     const cf = g.querySelector('.ds-cruz-f'), cl = g.querySelector('.ds-cruz-l');
     cf.setAttribute('cx',X); cf.setAttribute('cy',y(p.fat)); cl.setAttribute('cx',X); cl.setAttribute('cy',y(p.lucro));
+    const ca = g.querySelector('.ds-cruz-a'); if(ca){ ca.setAttribute('cx',X); ca.setAttribute('cy',y(p.aq||0)); }
     mostrarTip(`<b>${dsSerie.porMes ? p.rotulo : fmtData(p.chave)+' · '+SEMANA_CURTA[dataDe(p.chave).getDay()]}</b>
       <span><i style="background:${DS_COR.fat}"></i>Faturamento <em>${fmtBRL(p.fat)}</em></span>
-      <span><i style="background:${DS_COR.lucro}"></i>Lucro <em>${fmtBRL(p.lucro)}</em></span>
+      <span><i style="background:${DS_COR.lucro}"></i>Lucro <em>${fmtBRL(p.lucro)}</em></span>${g.querySelector('.ds-cruz-a') ? `
+      <span><i style="background:${DS_COR.aq}"></i>Aquisições <em>${fmtBRL(p.aq||0)}</em></span>` : ''}
       <span class="ds-tip-sec">${fmtQtd(p)}</span>`, bx.left+X, bx.top + +d.t);
   };
   r.addEventListener('mousemove', mover);
@@ -3413,13 +3711,18 @@ function dsVendaRotulo(x){
   const itens = x.itens.filter(v=>!v.ajuste);
   if(x.combos.size) return 'Combo ' + [...x.combos].join(' + ') + (itens.some(v=>!v.m.comboTitulo) ? ' + outros itens' : '');
   if(itens.length<=1) return itens[0] ? itens[0].p.nome : 'Venda';
-  return `${itens[0].p.nome} + ${itens.length-1} ${itens.length-1===1?'item':'itens'}`;
+  return 'Vários';   // venda com vários itens: os nomes aparecem ao tocar na venda (2.18.1)
+}
+function dsVendaQtdItens(x){   // combo/kit conta como 1 item (2.20.0)
+  const its = x.itens.filter(v=>!v.ajuste), cbs = new Set(its.filter(v=>v.m.comboId).map(v=>v.m.comboInst||v.m.comboId));
+  const n = its.filter(v=>!v.m.comboId).length + cbs.size;
+  return n>1 ? `${n} itens · ` : '';
 }
 function dsVendasHtml(lista, umDia){
   return `<div class="ds-vendas">${lista.map(x=>{ const i = dsVendasGrupos.indexOf(x), mg = x.receita ? x.lucro/x.receita*100 : NaN; return `
     <button type="button" class="ds-venda" onclick="dsVendaDetalhe(${i})">
       <span class="ds-venda-quando">${umDia ? '' : fmtData(x.data).slice(0,5)+' '}${escapar(x.hora||'')}</span>
-      <span class="ds-venda-nome">${escapar(dsVendaRotulo(x))}<em>${escapar(textoPagamentos(x.m) || '')}</em></span>
+      <span class="ds-venda-nome">${escapar(dsVendaRotulo(x))}<em>${escapar(dsVendaQtdItens(x) + (textoPagamentos(x.m) || ''))}</em></span>
       <span class="ds-venda-num"><b>${fmtBRL(x.receita)}</b><i>total</i></span>
       <span class="ds-venda-num${x.lucro<0?' neg':''}"><b>${fmtBRL(x.lucro)}</b><i>lucro · ${fmtPctDs(mg)}</i></span>
     </button>`; }).join('')}</div>`;
@@ -3441,12 +3744,13 @@ function dsVendaDetalhe(i){
   const x = dsVendasGrupos[i]; if(!x) return;
   const linhas = [...x.itens].sort((a,b)=>(a.ajuste?1:0)-(b.ajuste?1:0) || b.receita-a.receita);
   const mg = x.receita ? x.lucro/x.receita*100 : NaN;
-  abrirInfo(dsVendaRotulo(x), `
+  const rot = dsVendaRotulo(x);
+  abrirInfo(rot==='Vários' ? `Venda de ${fmtData(x.data).slice(0,5)}${x.hora?' às '+x.hora:''}` : rot, `
     <p class="dica" style="margin:0 0 10px">${fmtData(x.data)}${x.hora?' às '+escapar(x.hora):''}${textoPagamentos(x.m)?' · '+escapar(textoPagamentos(x.m)):''}</p>
     <div class="ds-vd">
       <div class="ds-vd-cab"><span>Item</span><span>Valor</span><span>Custo</span><span>Lucro</span></div>
       ${linhas.map(v=>`<div class="ds-vd-linha${v.ajuste?' ajuste':''}">
-        <span>${escapar(v.p.nome)}<small>${v.ajuste ? 'ajuste do combo' : fmtQtd(v)}${v.m.comboTitulo && !v.ajuste ? ' · combo '+escapar(v.m.comboTitulo) : ''}</small></span>
+        <span>${escapar(v.p.nome)}<small>${v.ajuste ? (v.m.comboKit ? 'ajuste do kit' : 'ajuste do combo') : fmtQtd(v)}${v.m.comboTitulo && !v.ajuste ? ' · combo '+escapar(v.m.comboTitulo) : ''}</small></span>
         <span>${fmtBRL(v.receita)}</span><span>${v.ajuste ? '—' : fmtBRL(v.custo)}</span><span class="${v.lucro<0?'neg':''}">${fmtBRL(v.lucro)}</span></div>`).join('')}
       <div class="ds-vd-linha total"><span>Total da venda<small>margem ${fmtPctDs(mg)}</small></span><span>${fmtBRL(x.receita)}</span><span>${fmtBRL(x.custo)}</span><span class="${x.lucro<0?'neg':''}">${fmtBRL(x.lucro)}</span></div>
     </div>`);
@@ -4026,7 +4330,7 @@ async function syncReq(metodo, caminho, corpo){
   if(r.status===403 && j && j.erro==='revogado'){
     // outro aparelho removeu este da sincronização: esquece o endereço e a senha (os dados continuam aqui)
     const limitado = nivelMaximo()!=='gerente';
-    clearTimeout(syncTimer); Sync.gravar(null); Sync.gravarBase(null);
+    clearTimeout(syncTimer); Sync.gravar(null); Sync.gravarBase(null); swGuardarSync();
     aparelhoIdMem = null; try{ localStorage.removeItem(APARELHO_CHAVE); }catch(e){}   // ao conectar de novo, entra como aparelho novo
     if(limitado){   // Caixa ou Só consulta removido: os dados da loja saem deste aparelho
       estado = normalizarEstado({ categorias:[], produtos:[] }); Armazenamento.gravar(estado);
@@ -4079,6 +4383,9 @@ const NIVEIS_TOTAL = ['gerente','admin'];
 const MODO_CHAVE = 'chinatown_modo_local';
 const NIVEL_FIXO_CHAVE = 'chinatown_nivel_fixo';   // nível de um aparelho conectado pelo QR (continua valendo se ele for removido)
 function nivelNormal(n){ return NIVEIS[n] ? n : (n==='total' ? 'gerente' : 'consulta'); }   // 'total' (até a 2.13.0) = gerente
+/* Leitor de Pix (2.19.0): nível só do app Android (a parte nativa); nunca é o nível deste app */
+const NOME_LEITOR = 'Leitor de Pix', DESC_LEITOR = 'O celular Android que recebe os avisos de Pix do banco. Só avisa pagamentos: não vê nem muda nada da loja.';
+function nomeNivel(n){ return n==='leitor' ? NOME_LEITOR : (NIVEIS[n] || n); }
 function nivelFixo(n){
   if(n===undefined){ try{ return localStorage.getItem(NIVEL_FIXO_CHAVE); }catch(e){ return null; } }
   try{ if(n && n!=='gerente') localStorage.setItem(NIVEL_FIXO_CHAVE, n); else localStorage.removeItem(NIVEL_FIXO_CHAVE); }catch(e){}
@@ -4176,6 +4483,7 @@ function nivelRenderConfig(){
    Gerente e Administrador veem a lista. Aparelho Gerente: ninguém muda o nível (só ele mesmo, se entrou pelo QR);
    só outro Gerente remove. Administrador mexe em Administradores, Caixas e Só consulta. */
 function niveisQuePossoDar(){ return nivelMaximo()==='gerente' ? Object.keys(NIVEIS) : ['admin','caixa','consulta']; }
+function niveisDoQr(){ return niveisQuePossoDar().concat('leitor'); }
 async function dispositivosRender(forcar){
   const bloco = document.getElementById('cfgAparelhosBloco'), el = document.getElementById('cfgAparelhos');
   if(!bloco || !el) return;
@@ -4189,14 +4497,14 @@ async function dispositivosRender(forcar){
     const eu = nivelMaximo();
     el.dataset.carregado = '1';
     el.innerHTML = lista.length ? lista.map(a=>{
-      const nv = a.pareado ? nivelNormal(a.nivel) : 'gerente', nomeJs = escapar(a.nome).replace(/'/g,'&#39;');
-      // quem pode mudar o nível: aparelho Gerente só ele mesmo (pelo QR); os outros, Gerente ou Administrador
-      const podeMudar = a.pareado && (nv==='gerente' ? a.atual : !a.atual);
+      const nv = a.nivel==='leitor' ? 'leitor' : a.pareado ? nivelNormal(a.nivel) : 'gerente', nomeJs = escapar(a.nome).replace(/'/g,'&#39;');
+      // quem pode mudar o nível: aparelho Gerente só ele mesmo (pelo QR); os outros, Gerente ou Administrador; o Leitor de Pix não muda
+      const podeMudar = a.pareado && nv!=='leitor' && (nv==='gerente' ? a.atual : !a.atual);
       const opcoes = nv==='gerente' ? Object.keys(NIVEIS) : niveisQuePossoDar();
       const podeRemover = !a.atual && (nv!=='gerente' || eu==='gerente');
       const nivelHtml = podeMudar
         ? `<select class="ap-nivel" onchange="dispositivoNivel('${a.id}', '${nomeJs}', this, ${a.atual?'true':'false'})" data-antes="${nv}" aria-label="Nível de ${escapar(a.nome)}">${opcoes.map(k=>`<option value="${k}"${k===nv?' selected':''}>${NIVEIS[k]}</option>`).join('')}</select>`
-        : `<span class="ap-nivel-fixo">${NIVEIS[nv]}</span>`;
+        : `<span class="ap-nivel-fixo">${nomeNivel(nv)}</span>`;
       return `
       <li class="ap-item">
         <span class="ap-ic"><svg viewBox="0 0 24 24">${/celular|android|iphone|moto|samsung|xiaomi|redmi|tablet/i.test(a.nome)
@@ -4242,9 +4550,9 @@ function parearAbrir(){
   abrir('modalParear');
 }
 function parearRenderNivel(){
-  document.getElementById('parNiveis').innerHTML = niveisQuePossoDar().map(k=>`
+  document.getElementById('parNiveis').innerHTML = niveisDoQr().map(k=>`
     <button type="button" class="par-nivel${parearNivel===k?' ativo':''}" onclick="parearNivel='${k}';parearRenderNivel()">
-      <b>${NIVEIS[k]}</b><small>${escapar(NIVEIS_DESC[k])}</small></button>`).join('');
+      <b>${nomeNivel(k)}</b><small>${escapar(k==='leitor' ? DESC_LEITOR : NIVEIS_DESC[k])}</small></button>`).join('');
 }
 function parearGerar(){
   pedirSenha(async ()=>{
@@ -4252,13 +4560,15 @@ function parearGerar(){
       const r = await syncReq('POST', '/pareamento', { nivel:parearNivel });
       const d = Sync.ler();
       const app = location.origin + location.pathname.replace(/index\.html$/, '');
-      const link = app + '?parear=' + b64urlDe(JSON.stringify({ u:d.url, c:r.codigo }));
+      // Leitor de Pix: o QR abre direto a tela do leitor no app Android
+      const link = r.nivel==='leitor' ? linkLeitor(d.url, r.codigo) : app + '?parear=' + b64urlDe(JSON.stringify({ u:d.url, c:r.codigo }));
       await carregarQrLib();
       const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
       document.getElementById('parQr').innerHTML = qr.createSvgTag({ cellSize:6, margin:2, scalable:true });
       document.getElementById('parCodigo').textContent = r.codigo.slice(0,3) + ' ' + r.codigo.slice(3);
       document.getElementById('parUrl').textContent = d.url;
-      document.getElementById('parNivelRot').textContent = NIVEIS[nivelNormal(r.nivel)];
+      document.getElementById('parNivelRot').textContent = nomeNivel(r.nivel==='leitor' ? 'leitor' : nivelNormal(r.nivel));
+      document.getElementById('parInstrLeitor').hidden = r.nivel!=='leitor';
       document.getElementById('parPasso1').hidden = true;
       document.getElementById('parPasso2').hidden = false;
       const fim = Date.now() + (r.validadeSeg||120)*1000;
@@ -4273,7 +4583,7 @@ function parearGerar(){
       };
       tic(); parearTimer = setInterval(tic, 1000);
     }catch(e){ toast(e.codigo==='rota' ? 'Publique no Cloudflare a versão nova do sync-worker.js para conectar pelo QR code.' : e.message); }
-  }, `Gerar o QR code para conectar um aparelho como ${NIVEIS[parearNivel]}. Digite ${nomeSenha(nivelDaSenha())}.`, nivelDaSenha());
+  }, `Gerar o QR code para conectar um aparelho como ${nomeNivel(parearNivel)}. Digite ${nomeSenha(nivelDaSenha())}.`, nivelDaSenha());
 }
 function parearFechar(){
   clearInterval(parearTimer); parearTimer = null;
@@ -4393,6 +4703,7 @@ async function conectarCodigoConfirmar(){
       try{ j = await r.json(); }catch(e){}
     }catch(e){ toast('Não foi possível falar com o Worker da sincronização. Confira o endereço e a internet.'); return; }
     if(!r.ok || !j || !j.chave){ toast((j && j.mensagem) || `O Worker respondeu com erro (${r.status}).`); return; }
+    if(j.nivel==='leitor'){ toast('Este código é para o Leitor de Pix: digite-o na tela do leitor, no app Android. Gere outro código para este aparelho.'); return; }
     const nivel = nivelNormal(j.nivel);
     Sync.gravar({ url, senha:j.chave, pareado:true, nivel, aparelho:nome, conectado:false, versao:0 });
     Sync.gravarBase(null); nivelFixo(nivel);
@@ -4578,7 +4889,7 @@ async function sincronizar(){
       }
     }
     syncStatus(Sync.ler() && Sync.ler().pendente ? 'pendente' : 'ok');
-    if(Sync.ler() && !Sync.ler().pendente && !adiado){ await pushEnviarFila(); logEnviar(); }   // dados na nuvem: agora saem os avisos de venda e o log
+    if(Sync.ler() && !Sync.ler().pendente && !adiado){ await pushEnviarFila(); logEnviar(); swGuardarSync(); }   // dados na nuvem: agora saem os avisos de venda e o log
   }catch(e){
     syncStatus(e.tipo==='rede' && navigator.onLine===false ? 'offline' : 'erro', e.message);
   }finally{
@@ -4692,7 +5003,7 @@ function syncDesconectar(){
     registrarLog('seguranca', 'Aparelho desconectado da sincronização', 'Pelo próprio aparelho');
     clearTimeout(logTimer);
     logEnviar().finally(()=>pushDesativar(true)).finally(()=>{   // manda o log e tira este aparelho da lista de notificações antes de esquecer a senha
-      Sync.gravar(null); Sync.gravarBase(null);
+      Sync.gravar(null); Sync.gravarBase(null); swGuardarSync();
       syncFase = { tipo:'', msg:'' };
       syncRenderConfig(); toast('Aparelho desconectado da sincronização.');
     });
@@ -4912,8 +5223,11 @@ async function pushIniciar(){
   if(!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.addEventListener('message', e=>{
     if(e.data && e.data.tipo==='push' && Sync.conectado()) sincronizar();   // chegou aviso: busca os dados novos na hora
+    if(e.data && e.data.tipo==='curtida') mostrarCurtida(e.data.nome);    // 2.19.0
+    if(e.data && e.data.tipo==='abrir' && e.data.ver==='pix') abrirPixRecebidos();
   });
   const reg = await pushRegistrarSW();
+  swGuardarSync(); curtidasPendentes();
   const d = Sync.ler();
   if(!reg || !PUSH_OK || !d || !d.push) return;
   try{
@@ -4943,13 +5257,13 @@ function notificarVenda(v){
   const nomes = v.nomes||[];
   const item = (v.produtos||nomes.length)>1 ? 'Vários produtos' : (nomes[0] || 'Venda');
   const linha1 = [item, `${v.unidades||1} un.`, pagamentoNoAviso(v)].filter(Boolean).join(' · ');
-  enfileirarAviso(`${v.titulo || 'Venda concluída'} · ${fmtBRL(v.total)}`, linha1, 'venda-'+uid());
+  enfileirarAviso(`${v.titulo || 'Venda concluída'} · ${brl(v.total)}`, linha1, 'venda-'+uid(), 'venda');
 }
-function enfileirarAviso(titulo, linha1, tag){
+function enfileirarAviso(titulo, linha1, tag, tipo){
   if(sandbox.ativo || !Sync.conectado()) return;
   const d = Sync.ler();
   const fila = (d.fila||[]).filter(n=>Date.now()-n.em < PUSH_VALIDADE);
-  fila.push({ em:Date.now(), titulo, corpo:`${linha1}\n(Lançado por ${d.aparelho||'outro aparelho'})`, tag });
+  fila.push({ em:Date.now(), titulo, corpo:`${linha1}\n(Lançado por ${d.aparelho||'outro aparelho'})`, tag, ...(tipo?{ tipo }:{}) });
   Sync.atualizar({ fila });
   sincronizar();
 }
@@ -4972,45 +5286,228 @@ async function pushEnviarFila(){
   const restam = [];
   for(const n of d.fila){
     if(Date.now()-n.em >= PUSH_VALIDADE) continue;
-    try{ await syncReq('POST', '/push/enviar', { titulo:n.titulo, corpo:n.corpo, tag:n.tag, excluir:d.push||null }); }
+    try{ await syncReq('POST', '/push/enviar', { titulo:n.titulo, corpo:n.corpo, tag:n.tag, tipo:n.tipo||'', excluir:d.push||null }); }
     catch(e){ if(e.tipo==='rede') restam.push(n); }   // sem internet: tenta de novo depois; outros erros: descarta
   }
   Sync.atualizar({ fila:restam });
 }
 
 /* =========================================================
-   COMBOS (Ajustes da Loja) — 2.16.0
-   Produtos e serviços vendidos juntos. No PDV, digitar o nome do combo coloca todos os itens na venda.
-   Preço: a soma dos itens ou um preço próprio (a diferença vira a linha "Ajuste do combo" na venda).
+   LEITOR DE PIX (2.19.0) — o app Android lê os avisos de Pix do banco e avisa o Worker.
+   Aqui: Pix recebidos (Ajustes da Loja), "Inserir venda" / "Dispensar", ligar o leitor (Sistema),
+   e a curtida de venda (botão "Curtir" nas notificações).
    ========================================================= */
-let cbEditando = null, cbRascunho = [], cbTipoPreco = 'soma';
+const PACOTE_ANDROID = 'io.github.machadocreative.chinaengine';
+const EH_ANDROID = /Android/i.test(navigator.userAgent);
+let pixLista = [];
+/* Credenciais para o service worker (botões das notificações que falam com o Worker sem abrir o app) */
+let swSyncGravado = null;
+function swGuardarSync(){
+  if(!('caches' in window)) return;
+  const d = Sync.ler();
+  const dados = Sync.conectado() ? JSON.stringify({ url:d.url, senha:d.senha, ap:aparelhoId(), apn:d.aparelho||'' }) : '';
+  if(dados===swSyncGravado) return;
+  swSyncGravado = dados;
+  const chave = new URL('__ce_sync', location.href).href;
+  caches.open('ce-sw').then(c=> dados ? c.put(chave, new Response(dados)) : c.delete(chave)).catch(()=>{});
+}
+/* ----- Curtida: animação no aparelho que fez a venda ----- */
+function mostrarCurtida(nome){
+  const el = document.getElementById('curtida'); if(!el) return;
+  document.getElementById('curtidaTexto').textContent = `${nome || 'Um colega'} mandou um curtir pela venda!`;
+  el.classList.remove('mostra'); void el.offsetWidth; el.classList.add('mostra');
+  clearTimeout(mostrarCurtida.t); mostrarCurtida.t = setTimeout(()=>el.classList.remove('mostra'), 4200);
+}
+async function curtidasPendentes(){
+  if(!('caches' in window)) return;
+  try{
+    const c = await caches.open('ce-sw'), chave = new URL('__ce_curtidas', location.href).href;
+    const r = await c.match(chave); if(!r) return;
+    const lista = (await r.json()).filter(x=>Date.now()-x.em < 12*3600000);
+    await c.delete(chave);
+    lista.forEach((x,i)=>setTimeout(()=>mostrarCurtida(x.nome), 900 + i*4500));
+  }catch(e){}
+}
+/* ----- Pix recebidos (Ajustes da Loja) ----- */
+async function pixCarregar(){
+  const el = document.getElementById('cfgPix'); if(!el) return;
+  const bloco = document.getElementById('cfgPixBloco');
+  if(!Sync.conectado()){ el.innerHTML = '<div class="pm-vazia">Conecte a sincronização na nuvem para receber os Pix lidos pelo leitor.</div>'; return; }
+  el.innerHTML = '<div class="pm-vazia">Carregando…</div>';
+  try{
+    const j = await syncReq('GET', '/pix?dias=7');
+    pixLista = j.pix || [];
+    await pixConferirSozinho();
+    pixRender();
+  }catch(e){ el.innerHTML = `<div class="pm-vazia">${escapar(e.codigo==='rota' ? 'Para ver os Pix, publique no Cloudflare a versão nova do sync-worker.js.' : e.message)}</div>`; }
+}
+/* Pix que bate com uma venda no Pix já registrada (mesmo valor, até 20 min de diferença) = conferido */
+function vendasPixRecentes(){
+  const g = new Map();
+  const add = (m, valor)=>{
+    if(!m.vendaId && !m.id) return;
+    const k = m.vendaId || m.id, pg = m.pagamento==='pix' ? 1 : 0;
+    if(!pg) return;
+    const x = g.get(k) || { id:k, total:0, quando:new Date(`${m.data}T${m.hora||'12:00'}:00`).getTime() };
+    x.total = cent(x.total + valor); g.set(k, x);
+  };
+  const limite = Date.now() - 8*86400000;
+  estado.produtos.forEach(p=>p.movimentacoes.forEach(m=>{ if(ehVendaMov(m) && dataDe(m.data).getTime()>=limite) add(m, m.qtd*(m.precoVenda||0)); }));
+  (estado.avulsas||[]).forEach(a=>{ if(dataDe(a.data).getTime()>=limite) add(a, a.valor); });
+  return [...g.values()];
+}
+async function pixConferirSozinho(){
+  const usadas = new Set(pixLista.filter(p=>p.vendaId).map(p=>p.vendaId));
+  const vendas = vendasPixRecentes();
+  for(const p of pixLista.filter(x=>x.status==='novo')){
+    const t = Date.parse(p.quando);
+    const v = vendas.find(v=>!usadas.has(v.id) && Math.abs(v.total-p.valor)<0.01 && Math.abs(v.quando - t) < 20*60000);
+    if(!v) continue;
+    usadas.add(v.id);
+    try{ await syncReq('PATCH', '/pix/'+encodeURIComponent(p.id), { status:'conferido', vendaId:v.id }); p.status = 'conferido'; p.vendaId = v.id; p.resolvidoPor = 'automático'; }catch(e){}
+  }
+}
+function pixRender(){
+  const el = document.getElementById('cfgPix'); if(!el) return;
+  const novos = pixLista.filter(p=>p.status==='novo').length;
+  const cont = document.getElementById('cfgPixNovos'); if(cont) cont.textContent = novos ? `${novos} para conferir` : '';
+  el.innerHTML = pixLista.length ? `<div class="pix-lista">${pixLista.map(p=>{
+    const d = new Date(p.quando);
+    const sit = p.status==='novo' ? '' : p.status==='registrado' ? `Registrado${p.resolvidoPor?' por '+escapar(p.resolvidoPor):''}`
+      : p.status==='conferido' ? (p.resolvidoPor==='automático' ? 'Conferido sozinho (venda no Pix com o mesmo valor)' : 'Conferido') : `Dispensado${p.resolvidoPor?' por '+escapar(p.resolvidoPor):''}`;
+    return `<div class="pix-linha pix-${p.status}">
+      <span class="pix-quando">${d.toLocaleDateString('pt-BR').slice(0,5)} ${d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
+      <span class="pix-valor">${brl(p.valor)}<small>${escapar(p.origem||'Pix')}</small></span>
+      ${p.status==='novo' ? `<span class="pix-acoes"><button class="btn btn-amarelo btn-mini" onclick="pixInserirVenda('${p.id}')">Inserir venda</button><button class="btn btn-claro btn-mini" onclick="pixDispensar('${p.id}')">Dispensar</button></span>`
+        : `<span class="pix-sit">${sit}</span>`}
+    </div>`; }).join('')}</div>` : '<div class="pm-vazia">Nenhum Pix lido nos últimos 7 dias.</div>';
+}
+async function pixResolver(id, status, vendaId){
+  try{
+    await syncReq('PATCH', '/pix/'+encodeURIComponent(id), { status, ...(vendaId?{ vendaId }:{}) });
+    const p = pixLista.find(x=>x.id===id); if(p){ p.status = status; p.vendaId = vendaId||null; p.resolvidoPor = (Sync.ler()||{}).aparelho; }
+    pixRender();
+    return true;
+  }catch(e){ toast(e.message); return false; }
+}
+async function pixDispensar(id){
+  if(await pixResolver(id, 'dispensado')) toast('Pix dispensado.');
+}
+function pixInserirVenda(id){
+  const p = pixLista.find(x=>x.id===id); if(!p) return;
+  const d = new Date(p.quando);
+  const pix = { id:p.id, valor:p.valor, hora:d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) };
+  if(!pdv.ativa) pdv = { ...pdvVazio(), ativa:true };
+  pdv.pix = pix; pdv.consulta = false;
+  pdvGuardar(); mostrarView('pdv');
+  toast(`Registrando o Pix de ${brl(p.valor)}: coloque os itens e finalize.`);
+}
+function pdvTirarPix(){ pdv.pix = null; pdvGuardar(); renderPdv(); }
+function abrirPixRecebidos(){
+  if(!maximoTotal() || !acessoTotal()){ toast('Os Pix recebidos aparecem para Gerente e Administrador.'); return; }
+  mostrarView('loja');
+  pixCarregar();
+  setTimeout(()=>{ const b = document.getElementById('cfgPixBloco'); if(b) b.scrollIntoView({ block:'start', behavior:'smooth' }); }, 120);
+}
+/* ----- Ligar o leitor (Sistema): gera um código de "Leitor de Pix" e entrega para a parte nativa do app ----- */
+function linkLeitor(urlWorker, codigo){
+  const q = 'u=' + encodeURIComponent(urlWorker) + (codigo ? '&c=' + codigo : '');
+  return `chinaengine://leitor?${q}`;
+}
+function intentLeitor(urlWorker, codigo){
+  const q = 'u=' + encodeURIComponent(urlWorker) + (codigo ? '&c=' + codigo : '');
+  return `intent://leitor?${q}#Intent;scheme=chinaengine;package=${PACOTE_ANDROID};end`;
+}
+function leitorRenderConfig(){
+  const el = document.getElementById('cfgLeitor'); if(!el) return;
+  el.innerHTML = !Sync.conectado()
+    ? '<div class="sy-status">Conecte a sincronização na nuvem primeiro.</div>'
+    : EH_ANDROID
+      ? `<div class="cfg-acoes"><button class="btn btn-amarelo" onclick="leitorLigar()">Ligar o leitor de Pix neste celular</button>
+           <button class="btn btn-claro" onclick="location.href=intentLeitor('')">Abrir a tela do leitor</button></div>
+         <div class="dica" style="margin-top:10px">Use no celular que recebe as notificações do banco, com o app China Engine instalado (o APK gerado depois desta atualização, com o leitor de Pix).</div>`
+      : `<div class="dica">Abra o China Engine no celular Android que recebe as notificações do banco e toque em “Ligar o leitor de Pix neste celular”. Ou gere aqui um código em Aparelhos conectados → Conectar novo aparelho → <b>Leitor de Pix</b> e digite-o na tela do leitor.</div>`;
+}
+function leitorLigar(){
+  if(emSandbox('ligar o leitor')) return;
+  if(!Sync.conectado() || !maximoTotal()){ toast('Só um aparelho Gerente ou Administrador conectado liga o leitor.'); return; }
+  pedirSenha(async ()=>{
+    try{
+      const r = await syncReq('POST', '/pareamento', { nivel:'leitor' });
+      registrarLog('seguranca', 'Leitor de Pix ligado', 'Código entregue ao app Android deste celular');
+      location.href = intentLeitor(Sync.ler().url, r.codigo);
+    }catch(e){ toast(e.codigo==='rota' || e.codigo==='nivel' ? 'Publique no Cloudflare a versão nova do sync-worker.js para usar o leitor de Pix.' : e.message); }
+  }, `Ligar o leitor de Pix neste celular. Digite ${nomeSenha(nivelDaSenha())}.`, nivelDaSenha());
+}
+
+/* =========================================================
+   COMBOS E KITS (Ajustes da Loja) — 2.16.0; dois tipos na 2.20.0 (em teste)
+   Produtos predefinidos: itens fixos, preço = soma − desconto (R$ ou %).
+   Monte seu Kit: etapas com opções; no PDV o caixa escolhe 1 por etapa; preço único.
+   A diferença para a soma vira a linha "Ajuste do combo" na venda.
+   ========================================================= */
+let cbEditando = null, cbRascunho = [], cbTipo = 'fixo', cbDescTipoSel = 'valor', cbEtapas = [];
 function renderCombos(){
   const el = document.getElementById('cfgCombos'); if(!el) return;
   const lista = [...(estado.combos||[])].sort((a,b)=>a.titulo.localeCompare(b.titulo,'pt-BR'));
   el.innerHTML = lista.length ? lista.map(c=>{
-    const soma = comboSoma(c), preco = comboPreco(c), dif = cent(preco - soma), falta = (c.itens||[]).some(it=>!comboItemProd(it) || (it.pid && prod(it.pid).arquivado));
+    const kit = comboEhKit(c), preco = comboPreco(c);
+    const falta = kit ? (c.etapas||[]).some(e=>!e.opcional && !(e.opcoes||[]).some(o=>comboItemProd(o) && !(o.pid && prod(o.pid).arquivado)))
+                      : (c.itens||[]).some(it=>!comboItemProd(it) || (it.pid && prod(it.pid).arquivado));
+    let sub;
+    if(kit) sub = '<small>preço único</small>';
+    else { const soma = comboSoma(c), dif = cent(preco - soma);
+      sub = c.desconto && c.desconto.tipo==='pct' && c.desconto.v>0 ? `<small>−${String(c.desconto.v).replace('.',',')}% da soma</small>`
+        : dif ? `<small>${dif<0?'−':'+'}${fmtBRL(Math.abs(dif))} da soma</small>` : '<small>soma dos itens</small>'; }
     return `<li class="pm-item" onclick="abrirCombo('${c.id}')" style="cursor:pointer">
-      <div class="pm-info"><b>${escapar(c.titulo)}</b><small>${escapar(comboResumo(c))}</small>
-        ${falta ? '<small style="color:var(--vermelho)">Tem item removido ou arquivado: o combo não pode ser vendido.</small>' : ''}</div>
-      <div class="cb-preco"><b>${fmtBRL(preco)}</b>${c.preco!=null && dif ? `<small>${dif<0?'−':'+'}${fmtBRL(Math.abs(dif))} da soma</small>` : '<small>soma dos itens</small>'}</div>
-    </li>`; }).join('') : '<li class="pm-vazia">Nenhum combo cadastrado.</li>';
+      <div class="pm-info"><b>${escapar(c.titulo)} <em class="cb-selo${kit?' kit':''}">${kit ? 'Monte seu Kit' : 'Combo'}</em></b><small>${escapar(comboResumo(c))}</small>
+        ${falta ? `<small style="color:var(--vermelho)">${kit ? 'Uma etapa obrigatória ficou sem opção (item removido ou arquivado): o kit não pode ser vendido.' : 'Tem item removido ou arquivado: o combo não pode ser vendido.'}</small>` : ''}</div>
+      <div class="cb-preco"><b>${fmtBRL(preco)}</b>${sub}</div>
+    </li>`; }).join('') : '<li class="pm-vazia">Nenhum combo ou kit cadastrado.</li>';
 }
 function abrirCombo(id){
   const c = id ? comboDe(id) : null;
   cbEditando = c ? c.id : null;
-  cbRascunho = c ? c.itens.map(it=>({ ...it })) : [];
-  cbTipoPreco = c && c.preco!=null ? 'proprio' : 'soma';
-  document.getElementById('cbTituloModal').textContent = c ? 'Editar combo' : 'Novo combo';
+  cbRascunho = c && !comboEhKit(c) ? (c.itens||[]).map(it=>({ ...it })) : [];
+  cbEtapas = c && comboEhKit(c) ? (c.etapas||[]).map(e=>({ nome:e.nome, opcional:!!e.opcional, opcoes:(e.opcoes||[]).map(o=>({ ...o })) })) : [];
+  // desconto: combos antigos com preço próprio aparecem como desconto em R$ sobre a soma
+  cbDescTipoSel = c && c.desconto ? c.desconto.tipo : 'valor';
+  let desc = '';
+  if(c && !comboEhKit(c)){
+    if(c.desconto) desc = c.desconto.v;
+    else if(c.preco!=null){ const d = cent(comboSoma(c) - c.preco); desc = d>0 ? d : ''; }
+  }
   document.getElementById('cbNome').value = c ? c.titulo : '';
   document.getElementById('cbBusca').value = '';
   document.getElementById('cbSugestoes').innerHTML = '';
-  document.getElementById('cbPreco').value = c && c.preco!=null ? c.preco : '';
+  document.getElementById('cbDesc').value = desc;
+  document.getElementById('cbPrecoKit').value = c && comboEhKit(c) ? c.preco : '';
   document.getElementById('cbExcluir').style.display = c ? '' : 'none';
-  comboRenderItens(); comboPrecoTipo(cbTipoPreco);
+  if(c) comboEscolherTipo(comboEhKit(c) ? 'kit' : 'fixo');
+  else {
+    document.getElementById('cbTituloModal').textContent = 'Novo combo ou kit';
+    document.getElementById('cbEscolha').style.display = '';
+    document.getElementById('cbForm').style.display = 'none';
+  }
   abrir('modalCombo');
+}
+/* "Que tipo de combo vai ser criado?" */
+function comboEscolherTipo(t){
+  cbTipo = t;
+  const kit = t==='kit';
+  document.getElementById('cbEscolha').style.display = 'none';
+  document.getElementById('cbForm').style.display = '';
+  document.getElementById('cbFixo').style.display = kit ? 'none' : '';
+  document.getElementById('cbKit').style.display = kit ? '' : 'none';
+  document.getElementById('cbTituloModal').textContent = (cbEditando ? 'Editar ' : 'Novo ') + (kit ? 'kit' : 'combo');
+  document.getElementById('cbTipoAtual').innerHTML = `<span><b>${kit ? 'Monte seu Kit' : 'Produtos predefinidos'}</b> · ${kit ? 'preço único, o cliente escolhe os itens' : 'itens fixos, com desconto sobre a soma'}</span>`
+    + (cbEditando ? '' : `<button type="button" onclick="document.getElementById('cbEscolha').style.display='';document.getElementById('cbForm').style.display='none'">Trocar</button>`);
+  document.getElementById('cbNome').placeholder = kit ? 'Ex: Monte seu kit carregador' : 'Ex: Kit Carregador';
+  if(kit){ if(!cbEtapas.length) cbEtapas = [{ nome:'', opcional:false, opcoes:[] }, { nome:'', opcional:false, opcoes:[] }]; kitRenderEtapas(); kitPrevia(); }
+  else { comboRenderItens(); comboDescTipo(cbDescTipoSel); }
   setTimeout(()=>document.getElementById('cbNome').focus(), 80);
 }
-/* busca de produtos e serviços (usada no combo e na edição de venda) */
+/* busca de produtos e serviços (usada no combo, no kit e na edição de venda) */
 function buscaItens(q){
   q = q.toLowerCase().trim(); if(!q) return [];
   const ps = estado.produtos.filter(p=>!p.arquivado && `${p.nome} ${p.marca||''} ${p.codigo||''} ${p.codigoBarras||''}`.toLowerCase().includes(q)).slice(0,6)
@@ -5040,46 +5537,103 @@ function comboRenderItens(){
       <button type="button" class="pdv-ico pdv-x" onclick="cbRascunho.splice(${i},1);comboRenderItens();comboPrevia()" aria-label="Tirar do combo">×</button></li>`; }).join('')
     : '<li class="pm-vazia">Busque acima os produtos e serviços do combo.</li>';
 }
-function comboPrecoTipo(t){
-  cbTipoPreco = t;
-  document.getElementById('cbPrecoSoma').classList.toggle('ativo', t==='soma');
-  document.getElementById('cbPrecoProprio').classList.toggle('ativo', t==='proprio');
-  document.getElementById('cbPrecoCampo').style.display = t==='proprio' ? '' : 'none';
+function comboDescTipo(t){
+  cbDescTipoSel = t;
+  document.getElementById('cbDescValor').classList.toggle('ativo', t==='valor');
+  document.getElementById('cbDescPct').classList.toggle('ativo', t==='pct');
+  document.getElementById('cbDesc').placeholder = t==='pct' ? '0' : '0,00';
   comboPrevia();
 }
+function comboDescDigitado(){ const v = parseFloat(val('cbDesc')); return isNaN(v) || v<=0 ? null : { tipo:cbDescTipoSel, v: cbDescTipoSel==='pct' ? Math.round(v*100)/100 : cent(v) }; }
 function comboPrevia(){
-  const soma = comboSoma({ itens:cbRascunho }), el = document.getElementById('cbPrevia');
-  if(cbTipoPreco==='soma'){ el.innerHTML = `<span>Preço do combo (soma dos itens)</span><b>${fmtBRL(soma)}</b>`; return; }
-  const v = parseFloat(val('cbPreco'));
-  if(isNaN(v) || v<=0){ el.innerHTML = `<span>Soma dos itens: ${fmtBRL(soma)}</span><span>Informe o preço do combo.</span>`; return; }
-  const dif = cent(v - soma);
-  el.innerHTML = `<span>Soma dos itens: ${fmtBRL(soma)}</span><b>${fmtBRL(v)}</b>${dif ? `<small style="color:${dif<0?'var(--verde)':'var(--texto)'}">${dif<0?'−':'+'}${fmtBRL(Math.abs(dif))} em relação à soma (linha “Ajuste do combo” na venda)</small>` : ''}`;
+  const soma = comboSoma({ itens:cbRascunho }), el = document.getElementById('cbPrevia'), d = comboDescDigitado();
+  const desc = comboDescontoSobre(d, soma);
+  el.innerHTML = `<span>Soma dos itens: ${fmtBRL(soma)}</span>${desc ? `<small style="color:var(--verde)">Desconto: −${fmtBRL(desc)}${d.tipo==='pct' ? ` (${String(d.v).replace('.',',')}%)` : ''}</small>` : ''}
+    <span>Preço do combo</span><b>${fmtBRL(cent(soma - desc))}</b>`;
+}
+/* ----- Monte seu Kit: etapas ----- */
+function kitRenderEtapas(){
+  document.getElementById('cbEtapas').innerHTML = cbEtapas.map((e,i)=>`
+    <div class="kt-etapa">
+      <div class="kt-etapa-cab">
+        <span class="kt-num">${i+1}</span>
+        <input type="text" value="${escapar(e.nome)}" maxlength="40" placeholder="Nome da etapa (ex: Cabo)" aria-label="Nome da etapa ${i+1}" oninput="cbEtapas[${i}].nome=this.value">
+        <label class="kt-opc"><input type="checkbox" ${e.opcional?'checked':''} onchange="cbEtapas[${i}].opcional=this.checked;kitPrevia()"> Opcional</label>
+        ${cbEtapas.length>1 ? `<button type="button" class="pdv-ico pdv-x" onclick="cbEtapas.splice(${i},1);kitRenderEtapas();kitPrevia()" aria-label="Tirar a etapa ${i+1}" title="Tirar a etapa">×</button>` : ''}
+      </div>
+      <ul class="cb-itens kt-opcoes">${e.opcoes.length ? e.opcoes.map((o,j)=>{ const p = comboItemProd(o); return `
+        <li class="kt-opcao"><span class="cb-item-nome">${escapar(p ? p.nome : 'Item removido')}${o.sid?'<em class="pdv-serv-tag">Serviço</em>':''}<small>${p ? fmtBRL(p.preco||0) : ''}</small></span>
+          <button type="button" class="pdv-ico pdv-x" onclick="cbEtapas[${i}].opcoes.splice(${j},1);kitRenderEtapas();kitPrevia()" aria-label="Tirar a opção">×</button></li>`; }).join('')
+        : '<li class="pm-vazia">Nenhuma opção ainda.</li>'}</ul>
+      <div class="cb-busca">
+        <input type="text" id="ktBusca${i}" placeholder="Incluir opção: buscar produto ou serviço" autocomplete="off" oninput="kitBuscar(${i})" onblur="setTimeout(()=>{const s=document.getElementById('ktSug${i}');if(s)s.innerHTML=''},150)">
+        <div class="cb-sugestoes" id="ktSug${i}"></div>
+      </div>
+    </div>`).join('');
+}
+function kitAddEtapa(){ cbEtapas.push({ nome:'', opcional:false, opcoes:[] }); kitRenderEtapas(); const el = document.querySelectorAll('.kt-etapa-cab input[type=text]'); if(el.length) el[el.length-1].focus(); }
+function kitBuscar(i){
+  const q = val('ktBusca'+i), lista = buscaItens(q).filter(x=>!cbEtapas[i].opcoes.some(o=>x.pid ? o.pid===x.pid : o.sid===x.sid));
+  document.getElementById('ktSug'+i).innerHTML = lista.map(x=>`
+    <div class="av-sug" onmousedown="event.preventDefault();kitIncluir(${i},'${x.pid||''}','${x.sid||''}')"><span>${escapar(x.nome)}<small>${escapar(x.sub)}</small></span><b>${fmtBRL(x.preco)}</b></div>`).join('')
+    || (q.trim() ? '<div class="av-sug vazio"><span>Nada encontrado.</span></div>' : '');
+}
+function kitIncluir(i, pid, sid){
+  cbEtapas[i].opcoes.push(pid ? { pid } : { sid });
+  kitRenderEtapas(); kitPrevia();
+  const b = document.getElementById('ktBusca'+i); if(b) b.focus();
+}
+/* faixa de preço dos itens separados (a soma muda conforme a escolha do cliente) */
+function kitPrevia(){
+  const el = document.getElementById('cbPreviaKit'); if(!el) return;
+  let min = 0, max = 0;
+  cbEtapas.forEach(e=>{
+    const precos = e.opcoes.map(o=>{ const p = comboItemProd(o); return p ? (p.preco||0) : 0; });
+    if(!precos.length) return;
+    max += Math.max(...precos); if(!e.opcional) min += Math.min(...precos);
+  });
+  const v = parseFloat(val('cbPrecoKit'));
+  el.innerHTML = `<span>Itens separados: ${min===max ? fmtBRL(min) : `de ${fmtBRL(min)} a ${fmtBRL(max)}`}</span>`
+    + (v>0 ? `<span>Preço do kit</span><b>${fmtBRL(v)}</b>` : '<span>Informe o preço do kit.</span>');
 }
 function salvarCombo(){
-  const titulo = val('cbNome').trim();
-  if(!titulo){ toast('Dê um nome ao combo.'); document.getElementById('cbNome').focus(); return; }
-  if(cbRascunho.length<1 || cbRascunho.reduce((s,x)=>s+x.qtd,0)<2){ toast('O combo precisa de pelo menos 2 itens.'); return; }
-  if((estado.combos||[]).some(c=>c.id!==cbEditando && c.titulo.toLowerCase()===titulo.toLowerCase())){ toast('Já existe um combo com esse nome.'); return; }
-  let preco = null;
-  if(cbTipoPreco==='proprio'){
-    preco = cent(parseFloat(val('cbPreco')));
-    if(isNaN(preco) || preco<=0){ toast('Informe o preço do combo.'); document.getElementById('cbPreco').focus(); return; }
+  const titulo = val('cbNome').trim(), kit = cbTipo==='kit';
+  if(!titulo){ toast(kit ? 'Dê um nome ao kit.' : 'Dê um nome ao combo.'); document.getElementById('cbNome').focus(); return; }
+  if((estado.combos||[]).some(c=>c.id!==cbEditando && c.titulo.toLowerCase()===titulo.toLowerCase())){ toast('Já existe um combo ou kit com esse nome.'); return; }
+  let dados;
+  if(kit){
+    const etapas = cbEtapas.map(e=>({ nome:e.nome.trim(), opcional:!!e.opcional, opcoes:e.opcoes.map(o=>o.sid ? { sid:o.sid } : { pid:o.pid }) }));
+    if(etapas.length<2){ toast('O kit precisa de pelo menos 2 etapas.'); return; }
+    if(etapas.some(e=>!e.nome)){ toast('Dê um nome a cada etapa.'); return; }
+    if(etapas.some(e=>!e.opcoes.length)){ toast('Cada etapa precisa de pelo menos uma opção.'); return; }
+    if(etapas.every(e=>e.opcional)){ toast('Pelo menos uma etapa precisa ser obrigatória.'); return; }
+    const preco = cent(parseFloat(val('cbPrecoKit')));
+    if(isNaN(preco) || preco<=0){ toast('Informe o preço do kit.'); document.getElementById('cbPrecoKit').focus(); return; }
+    dados = { titulo, tipo:'kit', etapas, preco };
+  } else {
+    if(cbRascunho.length<1 || cbRascunho.reduce((s,x)=>s+x.qtd,0)<2){ toast('O combo precisa de pelo menos 2 itens.'); return; }
+    const desconto = comboDescDigitado();
+    const soma = comboSoma({ itens:cbRascunho });
+    if(desconto && comboDescontoSobre(desconto, soma) >= soma){ toast('O desconto não pode ser maior que a soma dos itens.'); return; }
+    dados = { titulo, tipo:'fixo', itens:cbRascunho.map(x=>x.sid ? { sid:x.sid, qtd:x.qtd } : { pid:x.pid, qtd:x.qtd }), desconto, preco:null };
   }
-  const dados = { titulo, itens:cbRascunho.map(x=>x.sid ? { sid:x.sid, qtd:x.qtd } : { pid:x.pid, qtd:x.qtd }), preco };
   estado.combos = estado.combos || [];
-  if(cbEditando){ const c = comboDe(cbEditando); if(c) Object.assign(c, dados); }
-  else estado.combos.push({ id:uid(), ...dados });
-  registrarLog('ajuste', cbEditando ? 'Combo editado' : 'Combo criado', `${titulo} · ${comboResumo(dados)} · ${preco!=null ? brl(preco) : 'soma dos itens'}`);
+  if(cbEditando){
+    const c = comboDe(cbEditando);
+    if(c){ ['itens','etapas','desconto','preco','tipo'].forEach(k=>delete c[k]); Object.assign(c, dados); if(!c.desconto) delete c.desconto; if(c.preco==null) delete c.preco; }
+  } else { const c = { id:uid(), ...dados }; if(!c.desconto) delete c.desconto; if(c.preco==null) delete c.preco; estado.combos.push(c); }
+  registrarLog('ajuste', (kit ? 'Kit' : 'Combo') + (cbEditando ? ' editado' : ' criado'), `${titulo} · ${comboResumo(dados)} · ${brl(comboPreco(dados))}`);
   salvar(); fechar('modalCombo'); renderCombos();
-  toast(cbEditando ? 'Combo atualizado.' : 'Combo criado.');
+  toast(kit ? (cbEditando ? 'Kit atualizado.' : 'Kit criado.') : (cbEditando ? 'Combo atualizado.' : 'Combo criado.'));
 }
 function excluirCombo(){
   const c = comboDe(cbEditando); if(!c) return;
-  pedirConfirmacao(`Excluir o combo “${c.titulo}”? As vendas já feitas com ele não mudam.`, ()=>{
+  const nome = comboEhKit(c) ? 'kit' : 'combo';
+  pedirConfirmacao(`Excluir o ${nome} “${c.titulo}”? As vendas já feitas com ele não mudam.`, ()=>{
     estado.combos = estado.combos.filter(x=>x.id!==c.id);
-    registrarLog('exclusao', 'Combo excluído', c.titulo);
-    salvar(); fechar('modalCombo'); renderCombos(); toast('Combo excluído.');
-  }, 'Excluir combo');
+    registrarLog('exclusao', comboEhKit(c) ? 'Kit excluído' : 'Combo excluído', c.titulo);
+    salvar(); fechar('modalCombo'); renderCombos(); toast(comboEhKit(c) ? 'Kit excluído.' : 'Combo excluído.');
+  }, 'Excluir ' + nome);
 }
 
 /* =========================================================
@@ -5093,6 +5647,35 @@ function vendaPartes(vid){
   estado.produtos.forEach(p=>p.movimentacoes.forEach(m=>{ if(m.vendaId===vid && m.tipo==='saida') prods.push({ p, m }); }));
   return { prods, avs:(estado.avulsas||[]).filter(a=>a.vendaId===vid) };
 }
+/* Combo/kit no Histórico (2.20.0): sai inteiro — os itens voltam ao estoque e o ajuste vai junto.
+   Gerente: abre a edição da venda. Outros níveis: senha (se precisar) e confirmação. */
+function comboPartesDaVenda(vid, chave){
+  const ehDele = m=>m.vendaId===vid && (m.comboInst ? m.comboInst===chave : m.comboId===chave);
+  const prods = [];
+  estado.produtos.forEach(p=>p.movimentacoes.forEach(m=>{ if(m.tipo==='saida' && ehDele(m)) prods.push({ p, m }); }));
+  return { prods, avs:(estado.avulsas||[]).filter(a=>ehDele(a)) };
+}
+function pedirEdicaoCombo(vid, chave){
+  if(nivelAtual()==='consulta') return;
+  if(nivelAtual()==='gerente'){ editarVendaAbrir(vid); return; }
+  const { prods, avs } = comboPartesDaVenda(vid, chave);
+  const m0 = (prods[0] && prods[0].m) || avs[0]; if(!m0) return;
+  const titulo = m0.comboTitulo || 'Combo', nome = m0.comboKit ? 'kit' : 'combo';
+  const total = cent(prods.reduce((s,x)=>s + x.m.qtd*(x.m.precoVenda||0), 0) + avs.reduce((s,a)=>s+(a.valor||0), 0));
+  const un = prods.reduce((s,x)=>s+x.m.qtd, 0);
+  senhaSeNaoGerente(()=>pedirConfirmacao(
+    `Excluir o ${nome} “${titulo}” desta venda (${fmtData(m0.data)})? ${un ? `${un} un. voltam ao estoque e a` : 'A'} venda perde ${brl(total)}. O ${nome} sai inteiro; os outros itens da venda continuam.`,
+    ()=>{
+      const ids = new Set(prods.map(x=>x.m.id));
+      estado.produtos.forEach(p=>{ if(p.movimentacoes.some(m=>ids.has(m.id))) p.movimentacoes = p.movimentacoes.filter(m=>!ids.has(m.id)); });
+      const aids = new Set(avs.map(a=>a.id));
+      estado.avulsas = (estado.avulsas||[]).filter(a=>!aids.has(a.id));
+      registrarLog('exclusao', m0.comboKit ? 'Kit excluído da venda' : 'Combo excluído da venda', `${titulo} · venda de ${fmtData(m0.data)}${m0.hora?' '+m0.hora:''}`, total, vid);
+      salvar(); render(); renderViewAtual();
+      toast(`${m0.comboKit ? 'Kit' : 'Combo'} excluído da venda.`);
+    }, `Excluir ${nome}`),
+    `Excluir o ${nome} “${titulo}” de uma venda. Digite a senha do gerente ou do administrador.`);
+}
 function editarVendaAbrir(vid){
   if(nivelAtual()!=='gerente') return;
   const { prods, avs } = vendaPartes(vid);
@@ -5104,6 +5687,8 @@ function editarVendaAbrir(vid){
     else ev.linhas.push({ k:'s', aid:a.id, sid:a.servicoId||null, nome:a.descricao, combo:a.comboTitulo||'', qtd:a.qtd||1, unit:cent(a.valor/(a.qtd||1)), custoUnit:(a.custo||0)/(a.qtd||1) });
   });
   ev.totalOrig = evTotal();
+  const comObs = prods.map(x=>x.m).concat(avs).find(x=>x.obs);
+  document.getElementById('evObs').value = comObs ? comObs.obs : '';
   document.getElementById('evSobre').textContent = `Venda de ${fmtData(ev.data)}${ev.hora?' às '+ev.hora:''}. O estoque é ajustado sozinho ao salvar. Data e hora ficam como estão.`;
   document.getElementById('evBusca').value = '';
   evRender();
@@ -5216,6 +5801,7 @@ function evSalvar(){
     }
     aplicaPag(a);
   });
+  aplicarObs({ vendaId:ev.vid }, val('evObs'));
   registrarLog('edicao', 'Venda editada', `Venda de ${fmtData(ev.data)}${ev.hora?' '+ev.hora:''} · total ${brl(ev.totalOrig)} → ${brl(evTotal())}`, evTotal(), ev.vid);
   salvar(); render(); renderViewAtual(); fechar('modalEditarVenda');
   avisarEstoqueBaixo(antesEst);
@@ -5588,7 +6174,7 @@ function gerarCodigoLoja(){
   do { cod = '29' + Array.from(crypto.getRandomValues(new Uint8Array(10)), b=>b%10).join(''); } while(codigoEmUso(cod));
   return cod;
 }
-/* botão "Gerar código da loja" ao lado de um campo de código de barras */
+/* botão + ("Gerar código da loja") ao lado de um campo de código de barras (ícones desde a 2.20.0) */
 function codigoLojaGerar(campo){
   const el = document.getElementById(campo); if(!el) return;
   if(el.value.trim()){ toast('Já tem um código. Apague o campo para gerar outro.'); return; }
@@ -5691,6 +6277,21 @@ function produtoParaCliente(p){
   return { nome:p.nome, marca:p.marca||'', foto:p.foto||'', preco:p.preco||0, precoPromo: pr ? cent(p.preco-pr.descUnit) : null,
            promo: pr ? `${pr.promo.titulo} · ${rotuloPromoCurto(pr.promo)}` : '' };
 }
+/* Itens na ordem da tela (o mais recente no alto). Combo/kit: uma linha de cabeçalho com o preço do combo
+   e os itens dele logo abaixo, recuados (2.20.0), como no PDV. */
+function itensParaCliente(r){
+  const lista = [], feitos = new Set();
+  const item = (l, sub)=>({ nome:l.p.nome, qtd:l.it.qtd, unit:l.unitPromo, total:l.liquido, promo:!!l.promo, ...(sub ? { sub:true } : {}) });
+  [...r.linhas].reverse().forEach(l=>{
+    const a = l.it.cb && r.ajustes.find(x=>x.iid===l.it.cb);
+    if(!a){ lista.push(item(l)); return; }
+    if(feitos.has(a.iid)) return;
+    feitos.add(a.iid);
+    lista.push({ nome:a.titulo, combo:true, kit:!!a.kit, qtd:1, unit:a.preco, total:a.preco, ajuste:a.valor });
+    [...r.linhas].reverse().filter(x=>x.it.cb===a.iid).forEach(x=>lista.push(item(x, true)));
+  });
+  return lista;
+}
 function telaClienteDados(){
   const r = pdvResumo(), v = pdvVisor;
   const prodVisor = (v.tipo==='produto' && prod(v.pid)) ? { ...produtoParaCliente(prod(v.pid)), consulta: v.modo==='consulta' }
@@ -5699,8 +6300,7 @@ function telaClienteDados(){
     tipo:'estado', faz: sandbox.ativo,
     fase: v.tipo==='concluida' ? 'concluida' : pdv.ativa ? 'venda' : (prodVisor ? 'consulta' : 'livre'),
     produto: prodVisor,
-    itens: r.linhas.map(l=>({ nome:l.p.nome, qtd:l.it.qtd, unit:l.unitPromo, total:l.liquido, promo:!!l.promo }))
-      .concat(r.ajustes.filter(a=>a.valor).map(a=>({ nome:`Combo ${a.titulo}`, qtd:1, unit:a.valor, total:a.valor, promo:a.valor<0 }))),
+    itens: itensParaCliente(r), ordem:'pronta',
     subtotal:cent(r.bruto + r.ajuste), descontos:cent(r.bruto + r.ajuste - r.total), total:r.total, unidades:r.unidades,
     concluida: v.tipo==='concluida' ? { total:v.total, unidades:v.unidades, pagamento:textoPagamentos(v) } : null,
     promocoes: promosVigentes().map(pr=>({ titulo:pr.titulo, frase:frasePromo(pr) }))
@@ -5824,6 +6424,7 @@ aplicarNivel();
 mostrarView(viewInicial());
 migrarSenhaGerente();
 parearPeloLink();
+if(/[?&]ver=pix/.test(location.search)){ try{ history.replaceState(null, '', location.pathname); }catch(e){} setTimeout(abrirPixRecebidos, 300); }
 ajustarNav();
 syncIniciar();
 pushIniciar();

@@ -1790,3 +1790,121 @@ body:not(.nivel-admin) .so-admin{display:none !important}   /* só o aparelho Ad
 .log-seguranca .log-tag{background:var(--vermelho);color:#fff}
 .log-vazio{text-align:center;color:var(--texto-sec);padding:24px !important}
 .log-ver{margin-left:8px;border:none;background:none;padding:0;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;color:var(--texto-sec);cursor:pointer}
+
+/* ===== 2.19.0 ===== */
+/* Pix recebidos (Ajustes da Loja) */
+.pix-novos{display:inline-block;margin-left:8px;padding:1px 10px;border-radius:999px;background:var(--vermelho);color:#fff;font-family:var(--corpo);font-size:14px;font-weight:700;vertical-align:2px}
+.pix-novos:empty{display:none}
+.pix-lista{border:1px solid var(--borda)}
+.pix-linha{display:grid;grid-template-columns:96px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 12px;border-top:1px solid var(--borda);background:#fff}
+.pix-linha:first-child{border-top:none}
+.pix-novo{background:var(--amarelo-claro)}
+.pix-quando{font-size:14px;color:var(--texto-sec);white-space:nowrap}
+.pix-valor{font-weight:700;font-size:16px}
+.pix-valor small{display:block;font-weight:400;font-size:14px;color:var(--texto-sec)}
+.pix-acoes{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pix-sit{font-size:14px;color:var(--texto-sec);text-align:right}
+.pix-registrado .pix-sit,.pix-conferido .pix-sit{color:var(--verde)}
+@media(max-width:520px){
+  .pix-linha{grid-template-columns:minmax(0,1fr) auto}
+  .pix-quando{grid-column:1 / -1}
+  .pix-acoes,.pix-sit{grid-column:1 / -1;justify-content:flex-start;text-align:left}
+}
+/* PDV: venda de um Pix recebido */
+.pdv-tl-pix{flex-wrap:wrap;background:var(--amarelo-claro);margin:4px -8px;padding:6px 8px !important}
+.pdv-tl-pix span{color:var(--texto) !important;font-weight:600}
+.pdv-tl-pix button{flex-basis:100%;text-align:left;border:none;background:none;padding:2px 0 0;font-size:14px;text-decoration:underline;text-underline-offset:3px;color:var(--texto-sec);cursor:pointer}
+
+/* Curtida: animação no aparelho que fez a venda */
+.curtida{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
+.curtida.mostra{opacity:1;visibility:visible}
+.curtida-in{
+  display:flex;flex-direction:column;align-items:center;gap:8px;max-width:min(92vw,460px);padding:26px 30px 22px;text-align:center;
+  background:var(--preto);color:#fff;border-radius:22px;border:3px solid var(--amarelo);box-shadow:0 18px 60px rgba(0,0,0,.35);transform:scale(.6)
+}
+.curtida.mostra .curtida-in{animation:curtida-pula .7s cubic-bezier(.2,1.6,.4,1) forwards}
+.curtida-ic{width:76px;height:76px;fill:var(--amarelo);stroke:var(--preto);stroke-width:1.2;stroke-linejoin:round}
+.curtida.mostra .curtida-ic{animation:curtida-joia 1.1s ease-in-out .35s 2}
+.curtida-in b{font-family:var(--display);font-weight:800;font-size:22px;line-height:1.2}
+.curtida-in span{font-size:16px;color:#C9C7BE}
+.curtida i{position:absolute;left:50%;top:55%;width:16px;height:16px;background:var(--vermelho);transform:rotate(45deg);opacity:0}
+.curtida i::before,.curtida i::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:inherit}
+.curtida i::before{left:-8px}
+.curtida i::after{top:-8px}
+.curtida.mostra i{animation:curtida-sobe 2.6s ease-out forwards}
+.curtida i:nth-of-type(1){margin-left:-170px;animation-delay:.2s}
+.curtida i:nth-of-type(2){margin-left:-90px;animation-delay:.5s;background:var(--amarelo)}
+.curtida i:nth-of-type(3){margin-left:-20px;animation-delay:.1s}
+.curtida i:nth-of-type(4){margin-left:60px;animation-delay:.7s;background:var(--amarelo)}
+.curtida i:nth-of-type(5){margin-left:130px;animation-delay:.35s}
+.curtida i:nth-of-type(6){margin-left:180px;animation-delay:.9s;background:var(--amarelo)}
+@keyframes curtida-pula{to{transform:scale(1)}}
+@keyframes curtida-joia{0%,100%{transform:rotate(0)}30%{transform:rotate(-14deg) scale(1.08)}60%{transform:rotate(8deg)}}
+@keyframes curtida-sobe{0%{opacity:0;transform:translateY(40px) rotate(45deg) scale(.6)}15%{opacity:1}100%{opacity:0;transform:translateY(-260px) rotate(45deg) scale(1.1)}}
+@media (prefers-reduced-motion: reduce){ .curtida *{animation:none !important} .curtida-in{transform:none} }
+
+/* =========================================================
+   2.20.0 — Combos e Kits, montar kit no PDV, Histórico com combo numa linha, observação,
+   aquisições nas Métricas, botões de ícone no código de barras, abas em Configurações (celular)
+   ========================================================= */
+.cb-pergunta{font-family:var(--display);font-size:19px;font-weight:700;margin:0 0 12px}
+.cb-tipos{display:grid;gap:10px;margin-bottom:16px}
+.cb-tipo{display:flex;flex-direction:column;gap:4px;text-align:left;padding:16px;border:1px solid var(--borda-forte);border-radius:14px;background:#fff;color:var(--texto)}
+.cb-tipo b{font-family:var(--display);font-size:18px}
+.cb-tipo span{font-size:15px;color:var(--texto-sec);line-height:1.4}
+.cb-tipo:hover,.cb-tipo:focus-visible{border-color:var(--preto);box-shadow:0 0 0 3px var(--amarelo-claro);outline:none}
+.cb-tipo-atual{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:var(--amarelo-claro);border-radius:12px;margin-bottom:14px;font-size:15px}
+.cb-tipo-atual button{border:none;background:none;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;color:var(--texto);padding:4px}
+.cb-desc{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:start;margin-bottom:12px}
+.cb-desc .pdv-alterna{margin:0}
+.cb-desc input{height:44px;padding:0 12px;font-size:16px;border:1px solid var(--borda-forte);border-radius:10px;background:#fff;width:100%}
+.cb-selo{font-style:normal;font-size:14px;font-weight:600;padding:1px 8px;border-radius:6px;background:var(--bg);color:var(--texto-sec);margin-left:6px;white-space:nowrap}
+.cb-selo.kit{background:var(--amarelo-claro);color:var(--texto)}
+.kt-etapa{border:1px solid var(--borda);background:#fff;padding:12px;margin-bottom:10px;border-radius:14px}
+.kt-etapa-cab{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;gap:8px;align-items:center;margin-bottom:10px}
+.kt-num{width:30px;height:30px;border-radius:50%;background:var(--preto);color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px}
+.kt-etapa-cab input[type=text]{height:42px;padding:0 10px;font-size:15px;font-weight:600;border:1px solid var(--borda-forte);border-radius:10px;width:100%;min-width:0}
+.kt-opc{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;white-space:nowrap}
+.kt-opc input{width:auto}
+.kt-opcoes{margin-bottom:8px}
+.kt-opcao{display:grid;grid-template-columns:minmax(0,1fr) 34px;align-items:center;gap:10px;padding:8px 10px;border-top:1px solid var(--borda);background:#fff}
+.kt-opcao:first-child{border-top:none}
+.kt-etapa .cb-busca{margin-bottom:0}
+/* montar kit (PDV) */
+.km-passos{display:flex;gap:8px;overflow-x:auto;margin-bottom:14px;padding-bottom:2px}
+.km-passo{flex:1 0 120px;display:flex;flex-direction:column;gap:2px;text-align:left;padding:10px 12px;border:1px solid var(--borda);border-radius:12px;background:#fff;color:var(--texto);min-width:0}
+.km-passo small{font-size:14px;color:var(--texto-sec)}
+.km-passo b{font-size:15px}
+.km-passo span{font-size:14px;color:var(--texto-sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.km-passo.atual{border-color:var(--preto);box-shadow:0 0 0 3px var(--amarelo-claro)}
+.km-passo.feito span{color:var(--verde);font-weight:600}
+.km-pergunta{font-size:17px;margin:0 0 10px}
+.km-leitor{width:100%;height:44px;padding:0 12px;font-size:15px;border:1px solid var(--borda-forte);border-radius:10px;background:#fff;margin-bottom:10px}
+.km-opcoes{display:flex;flex-direction:column;border:1px solid var(--borda);margin-bottom:16px}
+.km-opcao{display:flex;align-items:center;text-align:left;padding:12px 14px;border:none;border-top:1px solid var(--borda);background:#fff;font-size:16px;font-weight:600;color:var(--texto)}
+.km-opcao:first-child{border-top:none}
+.km-opcao small{display:block;font-size:14px;font-weight:400;color:var(--texto-sec)}
+.km-opcao:hover:not(:disabled){background:var(--amarelo-claro)}
+.km-opcao.ativo{background:var(--amarelo-claro);box-shadow:inset 4px 0 0 var(--amarelo)}
+.km-opcao:disabled{opacity:.5;cursor:not-allowed}
+.km-resumo{display:flex;flex-direction:column;border:1px solid var(--borda);margin-bottom:12px}
+.km-resumo div{padding:10px 14px;border-top:1px solid var(--borda);font-weight:600;background:#fff}
+.km-resumo div:first-child{border-top:none}
+.campo textarea{width:100%;padding:10px 12px;border:1px solid var(--borda);border-radius:10px;background:#fff;font-family:var(--corpo);font-size:15px;resize:vertical;min-height:60px}
+.hx-obs{margin:0 16px 6px 162px;padding:6px 10px;background:var(--amarelo-claro);border-radius:8px;font-size:14px;color:var(--texto);overflow-wrap:anywhere}
+.hx-obs b{font-weight:700;margin-right:4px}
+@media(max-width:900px){ .hx-obs{margin-left:16px} }
+.hx-prod small.hx-cb-itens{text-transform:none;letter-spacing:0}
+.hx-combo .hx-valor small{color:var(--texto-sec)}
+.ds-legenda i.ds-leg-tracejado{background:none !important;border-top:2px dashed currentColor;height:0;align-self:center}
+.ds-aq-nota{margin:10px 0 0;font-size:14px;color:var(--texto-sec);line-height:1.45}
+.cod-campo{display:flex;gap:8px;align-items:stretch}
+.cod-campo input{flex:1;min-width:0}
+.cod-btn{flex:0 0 auto;width:46px;min-height:44px;padding:0;display:grid;place-items:center;border-radius:12px}
+.cod-btn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+/* abas Ajustes da Loja | Sistema no celular (2.20.0), iguais às de Produtos | Serviços no Estoque */
+.cfg-abas{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#E9E6DC;border-radius:12px;padding:4px;margin-bottom:14px}
+.cfg-abas button{border:none;background:transparent;border-radius:9px;padding:10px;font-size:15px;font-weight:700;color:var(--texto-sec)}
+.cfg-abas button.ativo{background:var(--preto);color:#fff}
+.hx-prod small.hx-cb-itens{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media(max-width:600px){ .hx-prod small.hx-cb-itens{-webkit-line-clamp:1} }

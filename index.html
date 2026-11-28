@@ -307,11 +307,21 @@
 
 <!-- ===================== TELA: AJUSTES DA LOJA (2.16.0) ===================== -->
 <section class="view" id="viewLoja" hidden>
+  <div class="cfg-abas so-movel so-gerente" role="tablist" aria-label="Configurações">
+    <button class="ativo" role="tab" aria-selected="true">Ajustes da Loja</button>
+    <button role="tab" aria-selected="false" onclick="mostrarView('config')">Sistema</button>
+  </div>
+  <div class="cfg-bloco" id="cfgPixBloco">
+    <div class="cfg-cab"><h3>Pix recebidos <span class="pix-novos" id="cfgPixNovos"></span></h3>
+      <small>Pix lidos pelo leitor no celular do banco (últimos 7 dias). O que já tem venda no Pix com o mesmo valor é conferido sozinho. Para os outros: “Inserir venda” abre o PDV com o Pix, ou “Dispensar”.</small></div>
+    <div id="cfgPix"><div class="pm-vazia">Carregando…</div></div>
+    <div class="cfg-acoes" style="margin-top:12px"><button class="btn btn-claro" onclick="pixCarregar()">Atualizar</button></div>
+  </div>
   <div class="cfg-bloco">
-    <div class="cfg-cab"><h3>Combos</h3>
-      <small>Produtos e serviços vendidos juntos. No PDV, digite o nome do combo e todos os itens entram na venda. O preço pode ser a soma dos itens ou um preço próprio (para mais ou para menos).</small></div>
+    <div class="cfg-cab"><h3>Combos e Kits</h3>
+      <small>Produtos e serviços vendidos juntos. <b>Produtos predefinidos</b>: itens fixos, com desconto sobre a soma. <b>Monte seu Kit</b>: o cliente escolhe 1 item de cada etapa, por um preço único. No PDV, digite o nome do combo ou do kit.</small></div>
     <ul class="pm-lista" id="cfgCombos"></ul>
-    <div class="cfg-acoes"><button class="btn btn-escuro" onclick="abrirCombo()">+ Novo combo</button></div>
+    <div class="cfg-acoes"><button class="btn btn-escuro" onclick="abrirCombo()">+ Novo combo ou kit</button></div>
   </div>
   <div class="cfg-bloco so-gerente">
     <div class="cfg-cab"><h3>Promoções</h3>
@@ -349,9 +359,10 @@
 
 <!-- ===================== TELA: SISTEMA (antes "Configurações") ===================== -->
 <section class="view" id="viewConfig" hidden>
-  <button class="cfg-atalho so-movel so-gerente" onclick="mostrarView('loja')">
-    <span><b>Ajustes da Loja</b><small>Combos, promoções, categorias, inventário, serviços e Modo Faz-de-Conta</small></span><i>›</i>
-  </button>
+  <div class="cfg-abas so-movel so-gerente" role="tablist" aria-label="Configurações">
+    <button role="tab" aria-selected="false" onclick="mostrarView('loja')">Ajustes da Loja</button>
+    <button class="ativo" role="tab" aria-selected="true">Sistema</button>
+  </div>
   <div class="cfg-bloco">
     <div class="cfg-cab"><h3>Sincronização na nuvem</h3>
       <small>Mantém os dados iguais em todos os aparelhos da loja, pelo seu Cloudflare. As alterações de cada aparelho são juntadas automaticamente.</small></div>
@@ -379,6 +390,11 @@
       <button class="btn btn-claro" id="cfgPushDesativar" onclick="pushDesativar()">Desativar</button>
     </div>
     <div class="dica" id="cfgPushDica" style="margin-top:10px"></div>
+  </div>
+  <div class="cfg-bloco so-gerente">
+    <div class="cfg-cab"><h3>Leitor de Pix (Android)</h3>
+      <small>O app Android lê as notificações de Pix do banco (por enquanto, Pix CAIXA) no celular que as recebe e avisa os outros aparelhos. Só o valor, a hora e o banco são guardados, nunca o nome de quem pagou.</small></div>
+    <div id="cfgLeitor"></div>
   </div>
   <div class="cfg-bloco">
     <div class="cfg-cab"><h3>Nível de acesso deste aparelho</h3>
@@ -534,7 +550,7 @@
       <button class="fechar" onclick="fechar('modalAvulsa')">&times;</button>
     </div>
     <div class="modal-corpo">
-      <p class="dica" style="margin:0 0 14px">Para receitas que não passam pelo estoque, como xerox, impressão, fichas de jogo, reparos ou um produto sem cadastro. Entra no Histórico e nas Métricas, sem mexer no estoque.</p>
+      <p class="dica" id="avIntro" style="margin:0 0 14px">Para receitas que não passam pelo estoque, como xerox, impressão, fichas de jogo, reparos ou um produto sem cadastro. Entra no Histórico e nas Métricas, sem mexer no estoque.</p>
       <label class="pdv-fin-rot">Tipo</label>
       <div class="pdv-alterna" role="group" aria-label="Tipo">
         <button type="button" id="avTipoServico" onclick="avulsaTipo('servico')">Serviço</button>
@@ -556,13 +572,18 @@
         <div class="dica">Ex.: papel e tinta da impressão, peça usada no reparo. Entra nas Métricas como custo, para o lucro ficar certo.</div>
       </div>
       <div class="av-total" id="avTotal"></div>
-      <div class="campo"><label>Data</label><input type="date" id="avData"></div>
+      <div class="campo" id="avCampoData"><label>Data</label><input type="date" id="avData"></div>
+      <div id="avBlocoPag">
       <label class="pdv-fin-rot">Forma de pagamento</label>
       <div class="pdv-pags" id="avPags"></div>
+      </div>
+      <div class="campo campo-obs"><label>Observação (opcional)</label>
+        <textarea id="avObs" maxlength="200" rows="2" placeholder="Ex: cliente volta amanhã para trocar a cor"></textarea>
+        <div class="dica">Só um lembrete: aparece no Histórico, abaixo da movimentação. Não muda o estoque nem os valores.</div></div>
       <div class="rodape-modal" style="margin-top:16px">
         <button class="btn btn-vermelho" id="avExcluir" style="margin-right:auto;display:none" onclick="excluirAvulsa()">Excluir</button>
         <button class="btn btn-claro" onclick="fechar('modalAvulsa')">Cancelar</button>
-        <button class="btn btn-amarelo" onclick="salvarAvulsa()">Salvar</button>
+        <button class="btn btn-amarelo" id="avSalvar" onclick="salvarAvulsa()">Salvar</button>
       </div>
     </div>
   </div>
@@ -617,9 +638,8 @@
         <div class="campo"><label>Custo (R$, opcional)</label><input type="number" id="svCusto" min="0" step="0.01" placeholder="0,00" inputmode="decimal"></div>
       </div>
       <div class="campo"><label>Código de barras (opcional)</label>
-        <input type="text" id="svCodigo" placeholder="Gere um código da loja ou leia um código" inputmode="numeric" autocomplete="off" onkeydown="if(event.key==='Enter')event.preventDefault()">
-        <div class="dica">Com a etiqueta impressa, basta "bipar" no PDV para o serviço entrar na venda.</div>
-        <div class="cod-loja"><button type="button" onclick="codigoLojaGerar('svCodigo')">Gerar código da loja</button><button type="button" onclick="etiquetaImprimir('svCodigo', val('svNome'))">Imprimir etiqueta</button></div></div>
+        <div class="cod-campo"><input type="text" id="svCodigo" placeholder="Gere um código da loja ou leia um código" inputmode="numeric" autocomplete="off" onkeydown="if(event.key==='Enter')event.preventDefault()"><button type="button" class="btn btn-claro cod-btn so-celular" onclick="abrirScanner('svCodigo')" title="Ler o código com a câmera" aria-label="Ler o código com a câmera"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg></button><button type="button" class="btn btn-claro cod-btn" onclick="codigoLojaGerar('svCodigo')" title="Gerar código da loja" aria-label="Gerar código da loja"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="btn btn-claro cod-btn" onclick="etiquetaImprimir('svCodigo', val('svNome'))" title="Imprimir etiqueta" aria-label="Imprimir etiqueta"><svg viewBox="0 0 24 24"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg></button></div>
+        <div class="dica">+ gera um código da loja; a impressora imprime a etiqueta. Com a etiqueta, basta "bipar" no PDV para o serviço entrar na venda.</div></div>
       <div class="campo"><label>Foto (endereço da imagem, opcional)</label>
         <input type="url" id="svFoto" placeholder="https://… — aparece no visor do PDV e na tela do cliente" autocapitalize="off" spellcheck="false"></div>
       <div class="rodape-modal">
@@ -633,38 +653,78 @@
 
 <!-- ===== Modal: desconto (PDV) ===== -->
 <!-- ===== Modal: nova / editar promoção ===== -->
-<!-- ===== Modal: combo (Ajustes da Loja → Combos, 2.16.0) ===== -->
+<!-- ===== Modal: combo ou kit (Ajustes da Loja → Combos e Kits, 2.16.0; tipos na 2.20.0) ===== -->
 <div class="overlay" id="modalCombo">
-  <div class="modal modal-rola" style="max-width:540px">
+  <div class="modal modal-rola" style="max-width:560px">
     <div class="modal-cabecalho">
       <h2 id="cbTituloModal">Novo combo</h2>
       <button class="fechar" onclick="fechar('modalCombo')">&times;</button>
     </div>
     <div class="modal-corpo">
-      <div class="campo">
-        <label>Nome do combo</label>
-        <input type="text" id="cbNome" maxlength="60" placeholder="Ex: Playstation 2 + Joystick">
-        <div class="dica">É por este nome que o combo aparece na busca do PDV.</div>
+      <div id="cbEscolha">
+        <p class="cb-pergunta">Que tipo de combo vai ser criado?</p>
+        <div class="cb-tipos">
+          <button type="button" class="cb-tipo" onclick="comboEscolherTipo('fixo')"><b>Produtos predefinidos</b>
+            <span>Os itens são sempre os mesmos. O app mostra a soma e você aplica um desconto. Ex.: Kit Carregador = cabo + fonte.</span></button>
+          <button type="button" class="cb-tipo" onclick="comboEscolherTipo('kit')"><b>Monte seu Kit</b>
+            <span>O cliente escolhe 1 item de cada etapa e paga um preço único. Ex.: 1 cabo + 1 fonte, à escolha.</span></button>
+        </div>
+        <div class="rodape-modal"><button class="btn btn-claro" onclick="fechar('modalCombo')">Cancelar</button></div>
       </div>
-      <label class="pdv-fin-rot">Itens do combo</label>
-      <div class="cb-busca">
-        <input type="text" id="cbBusca" placeholder="Buscar produto ou serviço para incluir" autocomplete="off" oninput="comboBuscar()" onblur="setTimeout(()=>{document.getElementById('cbSugestoes').innerHTML=''},150)">
-        <div class="cb-sugestoes" id="cbSugestoes"></div>
+      <div id="cbForm">
+        <div class="cb-tipo-atual" id="cbTipoAtual"></div>
+        <div class="campo">
+          <label>Nome</label>
+          <input type="text" id="cbNome" maxlength="60" placeholder="Ex: Kit Carregador">
+          <div class="dica">É por este nome que ele aparece na busca do PDV.</div>
+        </div>
+        <div id="cbFixo">
+          <label class="pdv-fin-rot">Itens do combo</label>
+          <div class="cb-busca">
+            <input type="text" id="cbBusca" placeholder="Buscar produto ou serviço para incluir" autocomplete="off" oninput="comboBuscar()" onblur="setTimeout(()=>{document.getElementById('cbSugestoes').innerHTML=''},150)">
+            <div class="cb-sugestoes" id="cbSugestoes"></div>
+          </div>
+          <ul class="cb-itens" id="cbItens"></ul>
+          <label class="pdv-fin-rot">Desconto do combo</label>
+          <div class="cb-desc">
+            <div class="pdv-alterna" role="group" aria-label="Tipo de desconto">
+              <button type="button" id="cbDescValor" onclick="comboDescTipo('valor')">R$</button>
+              <button type="button" id="cbDescPct" onclick="comboDescTipo('pct')">%</button>
+            </div>
+            <input type="number" id="cbDesc" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="comboPrevia()" aria-label="Desconto do combo">
+          </div>
+          <div class="pdv-previa" id="cbPrevia"></div>
+        </div>
+        <div id="cbKit">
+          <label class="pdv-fin-rot">Etapas do kit</label>
+          <p class="dica" style="margin:0 0 10px">Em cada etapa, inclua as opções que o cliente pode escolher. No PDV, o caixa escolhe 1 opção por etapa.</p>
+          <div id="cbEtapas"></div>
+          <button type="button" class="btn btn-claro" onclick="kitAddEtapa()" style="margin:4px 0 16px">+ Adicionar etapa</button>
+          <div class="campo"><label>Preço do kit (R$)</label>
+            <input type="number" id="cbPrecoKit" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="kitPrevia()"></div>
+          <div class="pdv-previa" id="cbPreviaKit"></div>
+        </div>
+        <div class="rodape-modal">
+          <button class="btn btn-claro" id="cbExcluir" style="margin-right:auto;color:var(--vermelho)" onclick="excluirCombo()">Excluir</button>
+          <button class="btn btn-claro" onclick="fechar('modalCombo')">Cancelar</button>
+          <button class="btn btn-amarelo" onclick="salvarCombo()">Salvar</button>
+        </div>
       </div>
-      <ul class="cb-itens" id="cbItens"></ul>
-      <label class="pdv-fin-rot">Preço do combo</label>
-      <div class="pdv-alterna" role="group" aria-label="Preço do combo">
-        <button type="button" id="cbPrecoSoma" onclick="comboPrecoTipo('soma')">Soma dos itens</button>
-        <button type="button" id="cbPrecoProprio" onclick="comboPrecoTipo('proprio')">Preço próprio</button>
-      </div>
-      <div class="campo" id="cbPrecoCampo"><label>Preço do combo (R$)</label>
-        <input type="number" id="cbPreco" min="0" step="0.01" placeholder="0,00" oninput="comboPrevia()"></div>
-      <div class="pdv-previa" id="cbPrevia"></div>
-      <div class="rodape-modal">
-        <button class="btn btn-claro" id="cbExcluir" style="margin-right:auto;color:var(--vermelho)" onclick="excluirCombo()">Excluir</button>
-        <button class="btn btn-claro" onclick="fechar('modalCombo')">Cancelar</button>
-        <button class="btn btn-amarelo" onclick="salvarCombo()">Salvar</button>
-      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Modal: montar kit no PDV (2.20.0) ===== -->
+<div class="overlay" id="modalKit">
+  <div class="modal modal-rola" style="max-width:600px">
+    <div class="modal-cabecalho">
+      <h2 id="kmTitulo">Montar kit</h2>
+      <button class="fechar" onclick="fechar('modalKit')">&times;</button>
+    </div>
+    <div class="modal-corpo">
+      <div class="km-passos" id="kmPassos"></div>
+      <div id="kmCorpo"></div>
+      <div class="rodape-modal" id="kmAcoes"></div>
     </div>
   </div>
 </div>
@@ -688,6 +748,9 @@
       <div id="evPagNota"></div>
       <div class="pdv-pags" id="evPags"></div>
       <div class="pdv-fin-resumo" id="evTotais" style="margin-top:16px"></div>
+      <div class="campo campo-obs"><label>Observação (opcional)</label>
+        <textarea id="evObs" maxlength="200" rows="2" placeholder="Ex: cliente volta amanhã para trocar a cor"></textarea>
+        <div class="dica">Só um lembrete: aparece no Histórico, abaixo da movimentação. Não muda o estoque nem os valores.</div></div>
       <div class="rodape-modal">
         <button class="btn btn-claro" onclick="fechar('modalEditarVenda')">Cancelar</button>
         <button class="btn btn-amarelo" onclick="evSalvar()">Salvar venda</button>
@@ -839,13 +902,11 @@
       <input type="hidden" id="produtoId">
       <div class="campo">
         <label>Código de barras (opcional)</label>
-        <div style="display:flex;gap:8px">
-          <input type="text" id="pCodigoBarras" placeholder="EAN/UPC — o leitor USB digita aqui" style="flex:1" inputmode="numeric"
-            onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pNome').focus();}">
-          <button type="button" class="btn btn-claro btn-mini so-celular" onclick="abrirScanner()">Escanear</button>
+        <div class="cod-campo">
+          <input type="text" id="pCodigoBarras" placeholder="EAN/UPC — o leitor USB digita aqui" inputmode="numeric"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('pNome').focus();}"><button type="button" class="btn btn-claro cod-btn so-celular" onclick="abrirScanner('pCodigoBarras')" title="Ler o código com a câmera" aria-label="Ler o código com a câmera"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg></button><button type="button" class="btn btn-claro cod-btn" onclick="codigoLojaGerar('pCodigoBarras')" title="Gerar código da loja" aria-label="Gerar código da loja"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="btn btn-claro cod-btn" onclick="etiquetaImprimir('pCodigoBarras', val('pNome'))" title="Imprimir etiqueta" aria-label="Imprimir etiqueta"><svg viewBox="0 0 24 24"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg></button>
         </div>
-        <div class="dica">Use a câmera ou um leitor USB com este campo focado. Produto sem código na embalagem: gere um código da loja.</div>
-        <div class="cod-loja"><button type="button" onclick="codigoLojaGerar('pCodigoBarras')">Gerar código da loja</button><button type="button" onclick="etiquetaImprimir('pCodigoBarras', val('pNome'))">Imprimir etiqueta</button></div>
+        <div class="dica">Use a câmera ou um leitor USB com este campo focado. Produto sem código na embalagem: + gera um código da loja e a impressora imprime a etiqueta.</div>
       </div>
       <div class="campo">
         <label>Nome do produto</label>
@@ -963,6 +1024,7 @@
         <p class="par-instr">No aparelho novo, aponte a câmera para o QR code (lá, abra Configurações → Sincronização → <b>Conectar com o aparelho do gerente</b>).</p>
         <div class="par-qr" id="parQr"></div>
         <div class="par-codigo"><small>Ou digite o código</small><b id="parCodigo"></b><span id="parTempo"></span></div>
+        <p class="dica par-info" id="parInstrLeitor" hidden><b>Leitor de Pix:</b> no celular Android, abra o app China Engine → Sistema → Leitor de Pix → “Abrir a tela do leitor” e digite o código (ou aponte a câmera para o QR).</p>
         <p class="dica par-info">Nível: <b id="parNivelRot"></b> · Endereço do Worker: <span id="parUrl"></span><br>O código vale uma vez só. A senha da sincronização não vai no QR code.</p>
         <div class="rodape-modal">
           <button class="btn btn-claro" onclick="document.getElementById('parPasso1').hidden=false;document.getElementById('parPasso2').hidden=true">Gerar outro</button>
@@ -1243,6 +1305,15 @@
   </label>
 </nav>
 
+<!-- Curtida (2.19.0): animação quando um colega curte a venda deste aparelho -->
+<div class="curtida" id="curtida" aria-live="polite">
+  <div class="curtida-in">
+    <svg class="curtida-ic" viewBox="0 0 24 24"><path d="M7 10v11H3V10z"/><path d="M7 10l4-8c1.7 0 3 1.3 3 3v3h5.5a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.1 20H7"/></svg>
+    <b id="curtidaTexto"></b>
+    <span>Bom trabalho!</span>
+  </div>
+  <i></i><i></i><i></i><i></i><i></i><i></i>
+</div>
 <script src="app.js"></script>
 </body>
 </html>

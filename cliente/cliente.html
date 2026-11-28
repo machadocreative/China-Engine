@@ -134,6 +134,14 @@ main{flex:1;min-height:0;display:flex;padding:3vh 3vw;gap:2.4vw}
 .cl-item-nome em{font-style:normal;margin-left:8px;font-size:.8em;font-weight:700;color:#fff;background:var(--vermelho);padding:1px 7px;border-radius:6px}
 .cl-item-q{text-align:right;color:var(--texto-sec);white-space:nowrap}
 .cl-item-t{text-align:right;font-weight:700;white-space:nowrap}
+/* 2.20.0: combo/kit — cabeçalho amarelo e itens recuados logo abaixo, como no PDV */
+.cl-item.cl-combo{background:#FFF3BF}
+.cl-item-nome em.cl-tag-combo{background:#1A1A17;color:#F7C600}
+.cl-item-t small{display:block;font-size:.8em;font-weight:600;color:var(--verde,#2E7D32)}
+.cl-item.cl-sub{padding-left:calc(1.6vw + 22px);position:relative;font-size:.94em}
+.cl-item.cl-sub::before{content:'';position:absolute;left:calc(1.6vw + 6px);top:22%;bottom:22%;width:4px;border-radius:2px;background:#F7C600}
+.cl-item.cl-sub .cl-item-nome{font-weight:500}
+.cl-item.cl-sub .cl-item-t{font-weight:600;color:var(--texto-sec,#74726A)}
 .cl-mais{padding:1vh 1.6vw;color:var(--texto-sec);font-size:clamp(14px,1vw,18px)}
 .cl-totais{padding:2.4vh 1.8vw;display:flex;flex-direction:column;gap:.6vh;border-top:4px solid var(--preto)}
 .cl-tl{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:clamp(16px,1.3vw,26px)}
@@ -242,13 +250,15 @@ function desenhar(d){
     </div>`;
     if(faseAnterior!=='concluida') festejar();
   } else if(d.fase==='venda'){
-    const itens = d.itens.slice().reverse(), max = 9;
+    const itens = d.ordem==='pronta' ? d.itens.slice() : d.itens.slice().reverse(), max = 9;   // 2.20.0: o caixa já manda na ordem da tela
     el.innerHTML = `<div class="cl-venda">
       ${d.produto ? blocoProduto(d.produto) : ''}
       <div class="cl-cartao cl-itens">
         <div class="cl-itens-cab"><span>Produto</span><span>Qtd</span><span>Total</span></div>
-        <div class="cl-itens-lista">${itens.length ? itens.slice(0,max).map(i=>`
-          <div class="cl-item"><div class="cl-item-nome">${esc(i.nome)}${i.promo?'<em>Promoção</em>':''}</div>
+        <div class="cl-itens-lista">${itens.length ? itens.slice(0,max).map(i=> i.combo ? `
+          <div class="cl-item cl-combo"><div class="cl-item-nome">${esc(i.nome)}<em class="cl-tag-combo">${i.kit?'Kit':'Combo'}</em></div>
+            <div class="cl-item-q"></div><div class="cl-item-t">${fmt(i.total)}${i.ajuste ? `<small>${i.ajuste<0?'−':'+'}${fmt(Math.abs(i.ajuste))} no ${i.kit?'kit':'combo'}</small>` : ''}</div></div>` : `
+          <div class="cl-item${i.sub?' cl-sub':''}"><div class="cl-item-nome">${esc(i.nome)}${i.promo?'<em>Promoção</em>':''}</div>
             <div class="cl-item-q">${i.qtd} × ${fmt(i.unit)}</div><div class="cl-item-t">${fmt(i.total)}</div></div>`).join('')
             + (itens.length>max ? `<div class="cl-mais">+ ${itens.length-max} item(ns) anterior(es)</div>` : '')
           : '<div class="cl-mais" style="padding:3vh 1.6vw">Os produtos aparecem aqui conforme são registrados.</div>'}</div>
