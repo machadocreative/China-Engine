@@ -1,7 +1,7 @@
 /* =========================================================
    CONFIGURAÇÃO
    ========================================================= */
-const VERSAO = '2.20.0';
+const VERSAO = '2.21.0';
 const CHAVE = 'chinatown_estoque_v1';
 
 /* Senha do gerente para alterar preço (na saída e na edição do produto).
@@ -815,10 +815,12 @@ function kitMontarAbrir(cid){
 function kitMontarRender(){
   const c = comboDe(kitM.cid), etapas = c.etapas||[], n = etapas.length, fim = kitM.passo>=n;
   document.getElementById('kmTitulo').textContent = 'Montar kit: ' + c.titulo;
+  // 2.21.0: etapas em "migalhas" (só texto): Console › Joysticks (opcional) › … › Resumo
   document.getElementById('kmPassos').innerHTML = etapas.map((e,i)=>{
-    const o = kitM.escolhas[i], p = o && comboItemProd(o);
-    return `<button type="button" class="km-passo${i===kitM.passo?' atual':''}${o?' feito':''}" onclick="kitM.passo=${i};kitMontarRender()">
-      <small>Etapa ${i+1}${e.opcional?' · opcional':''}</small><b>${escapar(e.nome)}</b><span>${p ? escapar(p.nome) : i<kitM.passo ? 'pulada' : '—'}</span></button>`; }).join('');
+    const o = kitM.escolhas[i], feito = !!o, pulada = !o && i<kitM.passo;
+    return `<button type="button" class="km-mig${i===kitM.passo?' atual':''}${feito?' feito':''}${pulada?' pulada':''}" onclick="kitM.passo=${i};kitMontarRender()" ${i===kitM.passo?'aria-current="step"':''}
+      title="${feito ? escapar(comboItemProd(o) ? comboItemProd(o).nome : '') : pulada ? 'Pulada' : ''}">${feito?'✓ ':''}${escapar(e.nome)}${e.opcional?' <small>(opcional)</small>':''}</button>`; }).join('<span class="km-sep" aria-hidden="true">›</span>')
+    + `<span class="km-sep" aria-hidden="true">›</span><span class="km-mig km-mig-fim${fim?' atual':''}">Resumo</span>`;
   const corpo = document.getElementById('kmCorpo');
   if(fim){
     const escolhidos = kitM.escolhas.filter(Boolean);
@@ -1157,7 +1159,7 @@ function abrirAvulsa(id, naVenda){
   avulsaRenderPags();
   abrir('modalAvulsa');
 }
-function avulsaCusto(){ document.getElementById('avCustoCampo').style.display = document.getElementById('avTemCusto').checked ? '' : 'none'; avulsaTotais(); }
+function avulsaCusto(){ const c = document.getElementById('avTemCusto').checked; document.getElementById('avCustoCampo').style.display = c ? '' : 'none'; document.getElementById('avCustoDica').style.display = c ? '' : 'none'; avulsaTotais(); }
 /* Total = quantidade × valor por unidade (e o custo também, por unidade) */
 function avulsaTotais(){
   const el = document.getElementById('avTotal'); if(!el) return;
@@ -1422,12 +1424,12 @@ function renderPdv(){
     return `<div class="pdv-item pdv-combo-cab">
       <div class="pdv-item-nome"><span>${escapar(a.titulo)}</span><em class="pdv-combo-tag">${a.kit ? 'Kit' : 'Combo'}</em></div>
       <div></div><div class="pdv-col-unit"></div>
-      <div class="pdv-item-total">${fmtBRL(a.preco)}${a.valor ? `<small>${a.valor<0?'−':'+'}${fmtBRL(Math.abs(a.valor))} no combo</small>` : ''}</div>
+      <div class="pdv-item-total">${fmtBRL(a.preco)}${a.valor ? `<small>${a.valor<0?'−':'+'}${fmtBRL(Math.abs(a.valor))} no ${a.kit?'kit':'combo'}</small>` : ''}</div>
       <span></span>
       <button type="button" class="pdv-ico pdv-x" onclick="pdvRemoverCombo('${a.iid}')" title="Tirar o combo da venda" aria-label="Tirar o combo da venda">×</button>
     </div>`;
   };
-  document.getElementById('pdvLista').innerHTML = r.linhas.length ? [...r.linhas].reverse().map(l=>cabCombo(l) + `
+  document.getElementById('pdvLista').innerHTML = r.linhas.length ? pdvSequencia(r).map(l=>cabCombo(l) + `
     <div class="pdv-item${l.it.cb?' pdv-item-combo':''}${(pdvVisor.tipo==='produto' && pdvVisor.pid===l.p.id && pdvVisor.modo==='adicionado') || (pdvVisor.tipo==='servico' && l.p.sid===pdvVisor.sid) ? ' atual':''}" title="${escapar(l.p.nome)}${l.p.marca?' · '+escapar(l.p.marca):''}">
       <div class="pdv-item-nome"><span>${escapar(l.p.nome)}</span>${l.p.av?'<em class="pdv-serv-tag">Avulso</em>':l.p.servico?'<em class="pdv-serv-tag">Serviço</em>':''}${l.promo?`<em class="pdv-promo-tag" title="Promoção: ${escapar(l.promo.titulo)}">${escapar(rotuloPromoCurto(l.promo))}</em>`:''}</div>
       <div class="pdv-qtd">
@@ -2542,10 +2544,12 @@ function renderHistorico(){
     });
     return blocos;
   };
-  const linhaHtml = (l, noGrupo)=>{ const c = classeMov(l.m); return `
+  // observação (2.21.0): texto simples abaixo do nome do item (ou do "N itens" do bloco)
+  const obsHtml = t=> t ? `<span class="hx-obs-txt">${escapar(t)}</span>` : '';
+  const linhaHtml = (l, noGrupo, obs)=>{ const c = classeMov(l.m); return `
       <div class="hx-linha${noGrupo?' hx-item':''}${l.m.vendaId && nivelAtual()==='gerente'?' hx-editavel':''}" data-pid="${l.pid}" data-mid="${l.mid}"${l.avulsa?' data-avulsa="1"':''}${l.m.vendaId?` data-venda="${l.m.vendaId}"`:''} title="${l.m.vendaId && nivelAtual()==='gerente' ? 'Toque para editar a venda; toque e segure para editar só este item' : 'Toque e segure para editar'}">
         <div class="hx-mov">${noGrupo ? '' : tagMov(l.m) + horaMov(l.m)}</div>
-        <div class="hx-prod">${escapar(l.nome)}${l.marca?`<small>${escapar(l.marca)}</small>`:''}</div>
+        <div class="hx-prod">${escapar(l.nome)}${l.marca?`<small>${escapar(l.marca)}</small>`:''}${obsHtml(obs)}</div>
         <div class="col-cat"><span class="cat">${escapar(l.categoria)}</span></div>
         <div class="num col-qtd">${l.qtd}</div>
         <div class="num hx-valor ${l.v?c:''}">${valorHtml(l.v, l.qtd)}<span class="hx-qtd-m">${l.qtd} un.</span></div>
@@ -2567,19 +2571,19 @@ function renderHistorico(){
     return out;
   };
   const gerente = nivelAtual()==='gerente';
-  const comboHtml = (e, noGrupo)=>{
+  const comboHtml = (e, noGrupo, obs)=>{
     const nomes = e.itens.map(l=>(l.qtd>1 ? l.qtd+'× ' : '') + l.nome).join(' + ');
     return `
       <div class="hx-linha hx-combo${noGrupo?' hx-item':''}${gerente?' hx-editavel':''}" data-combo="${escapar(e.chave)}" data-venda="${e.vendaId}" title="${gerente ? 'Toque para editar a venda' : 'Toque e segure para excluir o combo inteiro'}">
         <div class="hx-mov">${noGrupo ? '' : tagMov(e.m0) + horaMov(e.m0)}</div>
-        <div class="hx-prod">${escapar(e.titulo)}${nomes?`<small class="hx-cb-itens">${escapar(nomes)}</small>`:''}</div>
+        <div class="hx-prod">${escapar(e.titulo)}${nomes?`<small class="hx-cb-itens">${escapar(nomes)}</small>`:''}${obsHtml(obs)}</div>
         <div class="col-cat"><span class="cat">${e.kit ? 'Kit' : 'Combo'}</span></div>
         <div class="num col-qtd">1</div>
         <div class="num hx-valor ${e.total<0?'neg':'pos'}"><b>${e.total>0?'+':e.total<0?'−':''}${fmtBRL(Math.abs(e.total))}</b>${e.ajuste ? `<small>${e.ajuste<0?'−':'+'}${fmtBRL(Math.abs(e.ajuste))} no ${e.kit?'kit':'combo'}</small>` : ''}<span class="hx-qtd-m">1 un.</span></div>
       </div>`;
   };
-  const entradaHtml = (e, noGrupo)=> e.combo ? comboHtml(e, noGrupo) : linhaHtml(e, noGrupo);
-  const obsDe = itens=>{ const l = itens.find(x=>x.m.obs); return l ? `<div class="hx-obs"><b>Obs.:</b> ${escapar(l.m.obs)}</div>` : ''; };
+  const entradaHtml = (e, noGrupo, obs)=> e.combo ? comboHtml(e, noGrupo, obs) : linhaHtml(e, noGrupo, obs);
+  const obsDe = itens=>{ const l = itens.find(x=>x.m.obs); return l ? l.m.obs : ''; };
   const grupoHtml = (b, ents)=>{
     const m0 = b.itens[0].m, c = classeMov(m0);
     const qtd = ents.reduce((s,e)=>s+(e.combo?1:e.qtd),0);
@@ -2590,19 +2594,18 @@ function renderHistorico(){
     return `<div class="hx-grupo">
       <div class="hx-linha hx-grupo-cab${editavel?' hx-editavel':''}"${editavel?` onclick="editarVendaAbrir('${m0.vendaId}')" title="Editar esta venda"`:''}>
         <div class="hx-mov">${tagMov(m0)}${horaMov(m0)}</div>
-        <div class="hx-prod">${ents.length} ${ents.some(e=>e.combo || e.avulsa)?'itens':'produtos'}${editavel?' <span class="hx-editar">Editar venda</span>':''}${sub?`<small>${sub}</small>`:''}</div>
+        <div class="hx-prod">${ents.length} ${ents.some(e=>e.combo || e.avulsa)?'itens':'produtos'}${editavel?' <span class="hx-editar">Editar venda</span>':''}${sub?`<small>${sub}</small>`:''}${obsHtml(obsDe(b.itens))}</div>
         <div class="col-cat"></div>
         <div class="num col-qtd">${qtd}</div>
         <div class="num hx-valor ${temValor?c:''}">${temValor ? `<b>${total>0?'+':total<0?'−':''}${fmtSem(total)}</b>` : '<span class="hx-sem">—</span>'}<span class="hx-qtd-m">${qtd} un.</span></div>
       </div>
       ${ents.map(e=>entradaHtml(e, true)).join('')}
-      ${obsDe(b.itens)}
     </div>`;
   };
   const blocoHtml = b=>{
     const ents = entradasDo(b);
     if(ents.length>1) return grupoHtml(b, ents);
-    return `<div class="hx-solo">${entradaHtml(ents[0], false)}${obsDe(b.itens)}</div>`;
+    return entradaHtml(ents[0], false, obsDe(b.itens));
   };
 
   cont.innerHTML = dias.map(d=>{
@@ -3159,7 +3162,7 @@ function renderViewAtual(){
 function renderConfig(){
   nivelRenderConfig(); senhaRenderAviso();
   syncRenderConfig(); pushRenderConfig(); sandboxTela(); renderPromocoes(); servicosTela(); inventarioResumo(); dispositivosRender(); renderCombos(); leitorRenderConfig();
-  if(viewAtual==='loja') pixCarregar();
+  if(viewAtual==='config' && acessoTotal()) pixCarregar();   // Pix recebidos fica em Sistema desde a 2.21.0
   catEditando = null; renderCategorias();
   const u = estado.config && estado.config.ultimoBackup;
   const el = document.getElementById('cfgUltimoBackup');
@@ -4496,7 +4499,12 @@ async function dispositivosRender(forcar){
     const lista = j.aparelhos || [];
     const eu = nivelMaximo();
     el.dataset.carregado = '1';
-    el.innerHTML = lista.length ? lista.map(a=>{
+    // 2.21.0: o Leitor de Pix ligado pelo próprio celular aparece logo abaixo dele (filho)
+    const ids = new Set(lista.map(a=>a.id));
+    const filhosDe = id=>lista.filter(a=>a.pai===id && a.nivel==='leitor');
+    const ordem = [];
+    lista.filter(a=>!(a.pai && ids.has(a.pai) && a.nivel==='leitor')).forEach(a=>{ ordem.push(a); filhosDe(a.id).forEach(f=>ordem.push({ ...f, filho:true })); });
+    el.innerHTML = ordem.length ? ordem.map(a=>{
       const nv = a.nivel==='leitor' ? 'leitor' : a.pareado ? nivelNormal(a.nivel) : 'gerente', nomeJs = escapar(a.nome).replace(/'/g,'&#39;');
       // quem pode mudar o nível: aparelho Gerente só ele mesmo (pelo QR); os outros, Gerente ou Administrador; o Leitor de Pix não muda
       const podeMudar = a.pareado && nv!=='leitor' && (nv==='gerente' ? a.atual : !a.atual);
@@ -4506,12 +4514,12 @@ async function dispositivosRender(forcar){
         ? `<select class="ap-nivel" onchange="dispositivoNivel('${a.id}', '${nomeJs}', this, ${a.atual?'true':'false'})" data-antes="${nv}" aria-label="Nível de ${escapar(a.nome)}">${opcoes.map(k=>`<option value="${k}"${k===nv?' selected':''}>${NIVEIS[k]}</option>`).join('')}</select>`
         : `<span class="ap-nivel-fixo">${nomeNivel(nv)}</span>`;
       return `
-      <li class="ap-item">
-        <span class="ap-ic"><svg viewBox="0 0 24 24">${/celular|android|iphone|moto|samsung|xiaomi|redmi|tablet/i.test(a.nome)
+      <li class="ap-item${a.filho?' ap-filho':''}">
+        <span class="ap-ic"><svg viewBox="0 0 24 24">${nv==='leitor' || /celular|android|iphone|moto|samsung|xiaomi|redmi|poco|tablet/i.test(a.nome)
           ? '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>' : '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'}</svg></span>
-        <div class="ap-info"><b>${escapar(a.nome)}${a.atual?' <em class="ap-este">este aparelho</em>':''}</b>
+        <div class="ap-info"><b>${escapar(a.filho ? 'Leitor de Pix' : a.nome)}${a.atual?' <em class="ap-este">este aparelho</em>':''}</b>
           <small>Último acesso ${a.vistoEm ? quandoFoi(a.vistoEm) : '—'}${a.push?' · recebe notificações':''}</small>
-          ${nivelHtml}</div>
+          ${a.filho ? '' : nivelHtml}</div>
         ${podeRemover ? `<button class="btn btn-claro btn-mini" onclick="dispositivoRemover('${a.id}', '${nomeJs}')">Remover</button>` : ''}
       </li>`; }).join('') : '<li class="pm-vazia">Nenhum aparelho registrado ainda. Cada aparelho aparece aqui depois de sincronizar com esta versão do app.</li>';
   }catch(e){
@@ -5294,7 +5302,7 @@ async function pushEnviarFila(){
 
 /* =========================================================
    LEITOR DE PIX (2.19.0) — o app Android lê os avisos de Pix do banco e avisa o Worker.
-   Aqui: Pix recebidos (Ajustes da Loja), "Inserir venda" / "Dispensar", ligar o leitor (Sistema),
+   Aqui: Pix recebidos (Sistema, desde a 2.21.0), "Inserir venda" / "Dispensar", ligar o leitor (Sistema),
    e a curtida de venda (botão "Curtir" nas notificações).
    ========================================================= */
 const PACOTE_ANDROID = 'io.github.machadocreative.chinaengine';
@@ -5328,7 +5336,7 @@ async function curtidasPendentes(){
     lista.forEach((x,i)=>setTimeout(()=>mostrarCurtida(x.nome), 900 + i*4500));
   }catch(e){}
 }
-/* ----- Pix recebidos (Ajustes da Loja) ----- */
+/* ----- Pix recebidos (Sistema; até a 2.20 ficava em Ajustes da Loja) ----- */
 async function pixCarregar(){
   const el = document.getElementById('cfgPix'); if(!el) return;
   const bloco = document.getElementById('cfgPixBloco');
@@ -5405,8 +5413,7 @@ function pixInserirVenda(id){
 function pdvTirarPix(){ pdv.pix = null; pdvGuardar(); renderPdv(); }
 function abrirPixRecebidos(){
   if(!maximoTotal() || !acessoTotal()){ toast('Os Pix recebidos aparecem para Gerente e Administrador.'); return; }
-  mostrarView('loja');
-  pixCarregar();
+  mostrarView('config');   // 2.21.0: Pix recebidos fica em Sistema, junto do Leitor de Pix
   setTimeout(()=>{ const b = document.getElementById('cfgPixBloco'); if(b) b.scrollIntoView({ block:'start', behavior:'smooth' }); }, 120);
 }
 /* ----- Ligar o leitor (Sistema): gera um código de "Leitor de Pix" e entrega para a parte nativa do app ----- */
@@ -5433,7 +5440,7 @@ function leitorLigar(){
   if(!Sync.conectado() || !maximoTotal()){ toast('Só um aparelho Gerente ou Administrador conectado liga o leitor.'); return; }
   pedirSenha(async ()=>{
     try{
-      const r = await syncReq('POST', '/pareamento', { nivel:'leitor' });
+      const r = await syncReq('POST', '/pareamento', { nivel:'leitor', nesteAparelho:true });   // 2.21.0: o leitor fica "filho" deste celular
       registrarLog('seguranca', 'Leitor de Pix ligado', 'Código entregue ao app Android deste celular');
       location.href = intentLeitor(Sync.ler().url, r.codigo);
     }catch(e){ toast(e.codigo==='rota' || e.codigo==='nivel' ? 'Publique no Cloudflare a versão nova do sync-worker.js para usar o leitor de Pix.' : e.message); }
@@ -6279,6 +6286,18 @@ function produtoParaCliente(p){
 }
 /* Itens na ordem da tela (o mais recente no alto). Combo/kit: uma linha de cabeçalho com o preço do combo
    e os itens dele logo abaixo, recuados (2.20.0), como no PDV. */
+/* Ordem da lista do PDV: o mais recente no alto, mas os itens de um combo/kit ficam juntos e na ordem
+   em que entraram (do primeiro ao último), logo abaixo do cabeçalho do combo (2.21.0) */
+function pdvSequencia(r){
+  const seq = [], feitos = new Set();
+  [...r.linhas].reverse().forEach(l=>{
+    if(!l.it.cb){ seq.push(l); return; }
+    if(feitos.has(l.it.cb)) return;
+    feitos.add(l.it.cb);
+    r.linhas.filter(x=>x.it.cb===l.it.cb).forEach(x=>seq.push(x));
+  });
+  return seq;
+}
 function itensParaCliente(r){
   const lista = [], feitos = new Set();
   const item = (l, sub)=>({ nome:l.p.nome, qtd:l.it.qtd, unit:l.unitPromo, total:l.liquido, promo:!!l.promo, ...(sub ? { sub:true } : {}) });
@@ -6287,8 +6306,11 @@ function itensParaCliente(r){
     if(!a){ lista.push(item(l)); return; }
     if(feitos.has(a.iid)) return;
     feitos.add(a.iid);
-    lista.push({ nome:a.titulo, combo:true, kit:!!a.kit, qtd:1, unit:a.preco, total:a.preco, ajuste:a.valor });
-    [...r.linhas].reverse().filter(x=>x.it.cb===a.iid).forEach(x=>lista.push(item(x, true)));
+    // 2.20.1: acréscimo do combo/kit (ganho de margem) não aparece para o cliente: sem a linha do ajuste
+    // e sem o preço de cada item (que deixaria a diferença à mostra). Desconto continua visível.
+    const acrescimo = a.valor > 0;
+    lista.push({ nome:a.titulo, combo:true, kit:!!a.kit, qtd:1, unit:a.preco, total:a.preco, ajuste: acrescimo ? 0 : a.valor });
+    r.linhas.filter(x=>x.it.cb===a.iid).forEach(x=>lista.push(acrescimo ? { nome:x.p.nome, qtd:x.it.qtd, sub:true, semPreco:true } : item(x, true)));
   });
   return lista;
 }

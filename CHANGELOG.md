@@ -32,6 +32,35 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 
 ---
 
+## [2.21.0] - 2026-11-30
+
+### Alterado
+
+- **Histórico → observação**: sem o destaque amarelo e sem "Obs.:". O texto aparece simples, logo abaixo do nome do item (ou do "N itens" da venda).
+- **Movimentação avulsa**: "Houve custo?" fica à direita de Quantidade e Valor, menor, com o campo do custo embaixo. Em telas estreitas, fica empilhado. Também ganhou espaço entre a forma de pagamento e a Observação.
+- **Aparelhos conectados**: o **Leitor de Pix** aparece logo abaixo do celular que o usa, como "filho" dele, e sempre com o ícone de celular.
+  - Vale para o leitor ligado pelo botão "Ligar o leitor de Pix neste celular" a partir desta versão. O leitor que já está conectado continua solto na lista até ser ligado de novo: no celular do gerente, toque mais uma vez em "Ligar o leitor de Pix neste celular" (ele continua sendo o mesmo leitor, não duplica).
+  - Precisa publicar o novo `sync-worker.js` no Cloudflare.
+- **PDV**: os itens de um combo ou kit aparecem de cima para baixo, na ordem em que entraram (do primeiro ao último), logo abaixo do combo. O cabeçalho do kit diz "no kit" (antes dizia "no combo"). A tela do cliente segue a mesma ordem.
+- **Ajustes da Loja**: nova ordem — Categorias de produtos, Combos e Kits, Promoções e o resto como estava.
+- **Pix recebidos** saiu de Ajustes da Loja e foi para **Sistema**, logo abaixo do Leitor de Pix. O botão "Abrir App" da notificação de Pix agora abre Sistema.
+- **Montar kit (PDV)**: as etapas aparecem como uma trilha de texto (Console › Joysticks (opcional) › … › Resumo), em vez de cartões. Etapa feita fica com ✓, etapa pulada fica riscada, e dá para tocar numa etapa para voltar a ela.
+
+### Como colocar no ar
+
+1. **Cloudflare → Worker `china-sync`**: substitua pelo novo `cloudflare/sync-worker.js` e clique em **Deploy**.
+2. **GitHub**: envie `index.html`, `app.js`, `styles.css`, `sw.js` e `CHANGELOG.md`. Não precisa de APK novo.
+
+---
+
+## [2.20.1] - 2026-11-28
+
+### Corrigido
+
+- **Tela do cliente**: quando o combo ou kit custa **mais** que a soma dos itens (ganho de margem), o cliente não vê mais o acréscimo. Some a linha "+R$ … no kit" e o preço de cada item do combo; aparecem só o nome e a quantidade dos itens, e o preço do combo. Descontos e promoções continuam visíveis. Na tela do vendedor nada muda.
+
+---
+
 ## [2.20.0] - 2026-11-28
 
 ### Adicionado

@@ -311,11 +311,10 @@
     <button class="ativo" role="tab" aria-selected="true">Ajustes da Loja</button>
     <button role="tab" aria-selected="false" onclick="mostrarView('config')">Sistema</button>
   </div>
-  <div class="cfg-bloco" id="cfgPixBloco">
-    <div class="cfg-cab"><h3>Pix recebidos <span class="pix-novos" id="cfgPixNovos"></span></h3>
-      <small>Pix lidos pelo leitor no celular do banco (últimos 7 dias). O que já tem venda no Pix com o mesmo valor é conferido sozinho. Para os outros: “Inserir venda” abre o PDV com o Pix, ou “Dispensar”.</small></div>
-    <div id="cfgPix"><div class="pm-vazia">Carregando…</div></div>
-    <div class="cfg-acoes" style="margin-top:12px"><button class="btn btn-claro" onclick="pixCarregar()">Atualizar</button></div>
+  <div class="cfg-bloco so-gerente">
+    <div class="cfg-cab"><h3>Categorias de produtos</h3>
+      <small>Crie, renomeie ou remova as categorias dos produtos. <span id="cfgCatTotal"></span></small></div>
+    <div class="cfg-acoes"><button class="btn btn-escuro" onclick="abrirCategorias()">Gerenciar categorias</button></div>
   </div>
   <div class="cfg-bloco">
     <div class="cfg-cab"><h3>Combos e Kits</h3>
@@ -328,11 +327,6 @@
       <small>Desconto automático no PDV, na loja toda ou em categorias, dentro do período escolhido. Se duas promoções valem para o mesmo produto, vale a de maior desconto. Ligar uma promoção pede senha.</small></div>
     <ul class="pm-lista" id="cfgPromoLista"></ul>
     <div class="cfg-acoes"><button class="btn btn-escuro" onclick="abrirPromocao()">+ Nova promoção</button></div>
-  </div>
-  <div class="cfg-bloco so-gerente">
-    <div class="cfg-cab"><h3>Categorias de produtos</h3>
-      <small>Crie, renomeie ou remova as categorias dos produtos. <span id="cfgCatTotal"></span></small></div>
-    <div class="cfg-acoes"><button class="btn btn-escuro" onclick="abrirCategorias()">Gerenciar categorias</button></div>
   </div>
   <div class="cfg-bloco so-gerente">
     <div class="cfg-cab"><h3>Inventário</h3>
@@ -395,6 +389,12 @@
     <div class="cfg-cab"><h3>Leitor de Pix (Android)</h3>
       <small>O app Android lê as notificações de Pix do banco (por enquanto, Pix CAIXA) no celular que as recebe e avisa os outros aparelhos. Só o valor, a hora e o banco são guardados, nunca o nome de quem pagou.</small></div>
     <div id="cfgLeitor"></div>
+  </div>
+  <div class="cfg-bloco so-gerente" id="cfgPixBloco">
+    <div class="cfg-cab"><h3>Pix recebidos <span class="pix-novos" id="cfgPixNovos"></span></h3>
+      <small>Pix lidos pelo leitor no celular do banco (últimos 7 dias). O que já tem venda no Pix com o mesmo valor é conferido sozinho. Para os outros: “Inserir venda” abre o PDV com o Pix, ou “Dispensar”.</small></div>
+    <div id="cfgPix"><div class="pm-vazia">Carregando…</div></div>
+    <div class="cfg-acoes" style="margin-top:12px"><button class="btn btn-claro" onclick="pixCarregar()">Atualizar</button></div>
   </div>
   <div class="cfg-bloco">
     <div class="cfg-cab"><h3>Nível de acesso deste aparelho</h3>
@@ -562,15 +562,13 @@
           onkeydown="if(event.key==='Escape')avulsaFecharSugestoes()">
         <div class="av-sugestoes" id="avSugestoes"></div>
       </div>
-      <div class="linha-campos">
-        <div class="campo" style="flex:.7"><label>Quantidade</label><input type="number" id="avQtd" min="1" step="1" value="1" inputmode="numeric" oninput="avulsaTotais()"></div>
+      <div class="linha-campos av-linha">
+        <div class="campo"><label>Quantidade</label><input type="number" id="avQtd" min="1" step="1" value="1" inputmode="numeric" oninput="avulsaTotais()"></div>
         <div class="campo"><label>Valor por unidade (R$)</label><input type="number" id="avValor" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="avulsaTotais()"></div>
+        <div class="campo av-custo-col so-gerente"><label class="av-custo-chk"><input type="checkbox" id="avTemCusto" onchange="avulsaCusto()"> Houve custo?</label>
+          <div id="avCustoCampo" style="display:none"><input type="number" id="avCusto" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="avulsaTotais()" aria-label="Custo por unidade (R$)"></div></div>
       </div>
-      <label class="av-custo-chk so-gerente"><input type="checkbox" id="avTemCusto" onchange="avulsaCusto()"> Houve custo?</label>
-      <div class="campo" id="avCustoCampo" style="display:none"><label>Custo por unidade (R$)</label>
-        <input type="number" id="avCusto" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="avulsaTotais()">
-        <div class="dica">Ex.: papel e tinta da impressão, peça usada no reparo. Entra nas Métricas como custo, para o lucro ficar certo.</div>
-      </div>
+      <div class="dica av-custo-dica so-gerente" id="avCustoDica" style="display:none">Custo por unidade. Ex.: papel e tinta da impressão, peça usada no reparo. Entra nas Métricas como custo, para o lucro ficar certo.</div>
       <div class="av-total" id="avTotal"></div>
       <div class="campo" id="avCampoData"><label>Data</label><input type="date" id="avData"></div>
       <div id="avBlocoPag">
