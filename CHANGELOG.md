@@ -32,6 +32,85 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 
 ---
 
+## [2.22.0] - 2026-11-30
+
+### Alterado
+
+- **Modais com alterações não salvas**: fechar pelo ×, por "Cancelar" ou tocando fora agora pergunta **"Descartar alterações?"**, com as opções **Continuar editando** e **Descartar**. Sem alterações, fecha direto como antes. Vale para os modais de cadastro e edição (produto, painel do produto, serviço, combo e kit, promoção, compra em lote, inventário, movimentação avulsa, editar movimentação, editar venda, registrar entrada e saída, teto do MEI).
+- **Clicar fora do modal**:
+  - no **computador** (mouse), não fecha mais: o modal balança de leve para mostrar que continua aberto. Para fechar, use o × ou "Cancelar".
+  - no **celular e tablet** (toque), continua fechando como antes, com a mesma pergunta se houver alterações não salvas.
+- **Salvar fecha o modal** e mostra o aviso de salvo. O painel do produto (aba Dados) também passa a fechar depois de "Salvar".
+- **Histórico em ordem de hora**: dentro de cada dia, as movimentações seguem a hora. "Mais recentes ↓" mostra a última hora no alto; "Mais antigos ↑", a primeira. Antes, dentro do dia a ordem era a do cadastro dos produtos, e o botão só invertia a ordem dos dias. Registros antigos sem hora ficam no fim do dia.
+- **Editar venda (Gerente)**: agora dá para trocar a **data e a hora** da venda. Todos os itens da venda mudam juntos. Data no futuro não é aceita.
+- **Finalizar venda**: ao lado da data, um campo de **hora** (já vem com a hora atual). Para lançar uma venda de outro dia, ajuste a data e a hora ali.
+- **Movimentação avulsa**: também ganhou o campo de hora ao lado da data.
+- Compras, entradas e saídas registradas com a data de hoje passam a guardar a hora, para ficarem na ordem certa no Histórico.
+- **Formas de pagamento iguais em todas as telas**: Espécie, Pix, **Cartão de débito**, Cartão de crédito, **A receber** e Outros — no PDV (atalhos 1 a 6 no teclado), venda com duas formas, movimentação avulsa, editar venda, editar movimentação, registrar saída, recebimento e filtro do Histórico. Na tela de recebimento, "A receber" não aparece.
+- **Outros**: ao escolher, abre um campo para escrever qual foi (ex.: transferência, vale, permuta). É obrigatório. O texto aparece no Histórico embaixo do selo da venda, no "Copiar o dia" e no log.
+
+---
+
+## [2.21.0] - 2026-11-30
+
+### Alterado
+
+- **Histórico → observação**: sem o destaque amarelo e sem "Obs.:". O texto aparece simples, logo abaixo do nome do item (ou do "N itens" da venda).
+- **Movimentação avulsa**: "Houve custo?" fica à direita de Quantidade e Valor, menor, com o campo do custo embaixo. Em telas estreitas, fica empilhado. Também ganhou espaço entre a forma de pagamento e a Observação.
+- **Aparelhos conectados**: o **Leitor de Pix** aparece logo abaixo do celular que o usa, como "filho" dele, e sempre com o ícone de celular.
+  - Vale para o leitor ligado pelo botão "Ligar o leitor de Pix neste celular" a partir desta versão. O leitor que já está conectado continua solto na lista até ser ligado de novo: no celular do gerente, toque mais uma vez em "Ligar o leitor de Pix neste celular" (ele continua sendo o mesmo leitor, não duplica).
+  - Precisa publicar o novo `sync-worker.js` no Cloudflare.
+- **PDV**: os itens de um combo ou kit aparecem de cima para baixo, na ordem em que entraram (do primeiro ao último), logo abaixo do combo. O cabeçalho do kit diz "no kit" (antes dizia "no combo"). A tela do cliente segue a mesma ordem.
+- **Ajustes da Loja**: nova ordem — Categorias de produtos, Combos e Kits, Promoções e o resto como estava.
+- **Pix recebidos** saiu de Ajustes da Loja e foi para **Sistema**, logo abaixo do Leitor de Pix. O botão "Abrir App" da notificação de Pix agora abre Sistema.
+- **Montar kit (PDV)**: as etapas aparecem como uma trilha de texto (Console › Joysticks (opcional) › … › Resumo), em vez de cartões. Etapa feita fica com ✓, etapa pulada fica riscada, e dá para tocar numa etapa para voltar a ela.
+
+### Como colocar no ar
+
+1. **Cloudflare → Worker `china-sync`**: substitua pelo novo `cloudflare/sync-worker.js` e clique em **Deploy**.
+2. **GitHub**: envie `index.html`, `app.js`, `styles.css`, `sw.js` e `CHANGELOG.md`. Não precisa de APK novo.
+
+---
+
+## [2.20.1] - 2026-11-28
+
+### Corrigido
+
+- **Tela do cliente**: quando o combo ou kit custa **mais** que a soma dos itens (ganho de margem), o cliente não vê mais o acréscimo. Some a linha "+R$ … no kit" e o preço de cada item do combo; aparecem só o nome e a quantidade dos itens, e o preço do combo. Descontos e promoções continuam visíveis. Na tela do vendedor nada muda.
+
+---
+
+## [2.20.0] - 2026-11-28
+
+### Adicionado
+
+- **Combos e Kits** (em teste): ao criar um combo, o app pergunta **"Que tipo de combo vai ser criado?"**
+  - **Produtos predefinidos**: é o combo que já existia. Os itens são sempre os mesmos; o app mostra a soma e você aplica um desconto em R$ ou em %.
+  - **Monte seu Kit**: o kit tem etapas (ex.: Cabo, Fonte, Capinha), cada uma com as opções que o cliente pode escolher, e um preço único. Uma etapa pode ser opcional. No PDV, ao digitar o nome do kit, abre a janela **"Montar kit"**, que passa etapa por etapa. Dá para escolher tocando ou lendo o código do item. No fim, o kit entra na venda com o preço único.
+  - Este é um primeiro formato, para testar na loja. O comportamento dos dois tipos pode mudar depois do uso real.
+- **PDV: item avulso na venda**. Na busca do PDV, digite **"Adicionar produto avulso"** ou **"Adicionar serviço avulso"** (ou só "avulso") e aperte Enter. Abre a mesma janela da movimentação avulsa do Histórico, e o item entra na venda junto com os produtos do estoque. Assim uma venda só junta itens do estoque e itens fora dele, e as Métricas contam tudo como uma venda.
+- **Observação nas movimentações**: ao editar uma movimentação (ou a venda inteira, ou uma movimentação avulsa), dá para escrever uma observação. Ela aparece no Histórico, abaixo da venda ou da compra, e não muda o estoque nem os valores.
+- **Métricas → Aquisições**: cartões com o **Total em aquisições** (e em quantas compras), o **Caixa do período** (vendas − aquisições) e o **Retorno das compras** (quanto de lucro as vendas trouxeram para cada R$ 100 em compras).
+- **Métricas → Evolução no tempo**: nova linha tracejada de **Aquisições**, junto do faturamento e do lucro.
+
+### Alterado
+
+- Ajustes da Loja: "Combos" passou a se chamar **"Combos e Kits"**.
+- **Histórico**: o combo (ou kit) aparece como **um item só**, com o preço do combo. O desconto aparece em letra pequena embaixo (ex.: "−R$ 5,00 no combo"), e os itens do combo aparecem em letra pequena abaixo do nome.
+  - O desconto do combo **não conta mais como saída** no saldo do dia: ele já está descontado das entradas.
+  - Os itens do combo não são mais editados nem excluídos um a um. Tocar e segurar o combo **exclui o combo inteiro**: os itens voltam ao estoque e o desconto sai junto. No Gerente, tocar no combo continua abrindo a edição da venda.
+  - "Copiar o dia" também mostra o combo numa linha só.
+- Métricas → Vendas: o combo conta como 1 item ("2 itens · Pix").
+- **Tela do cliente**: os itens do combo aparecem recuados logo abaixo do combo, com o preço e o desconto do combo, igual ao PDV.
+- Código de barras (produto, painel do produto e serviço): "Gerar código da loja" e "Imprimir etiqueta" viraram **botões com ícone**: **+** gera o código e a **impressora** imprime a etiqueta. No celular, o botão da câmera também virou ícone.
+- **Configurações no celular**: duas abas no topo, **Ajustes da Loja | Sistema**, iguais às abas Produtos | Serviços do Estoque.
+
+### Removido
+
+- O selo "Arquivado" não aparece mais no Histórico: essa informação só importa no Estoque.
+
+---
+
 ## [2.19.0] - 2026-11-27
 
 ### Adicionado
