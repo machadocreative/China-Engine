@@ -32,6 +32,59 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 
 ---
 
+## [2.23.0] - 2026-12-01
+
+### Adicionado
+
+- **PDV → Montar combo** (só no aparelho **Gerente**; Administrador não tem, e some no modo Caixa): combo único para a venda, que não fica salvo em Ajustes da Loja.
+  - O gerente dá o nome e o **valor total** e inclui produtos do estoque, serviços e itens avulsos (com custo opcional, ex.: peça reaproveitada sem custo), com − e + para a quantidade.
+  - Só o gerente vê, no fim da lista: soma dos itens, custo total, diferença para a soma e **lucro estimado** (com aviso de prejuízo).
+  - No PDV e na tela do cliente aparecem o nome e o valor do combo; os itens ficam recuados e **sem preço para o cliente**.
+  - No Histórico aparece como "Combo", em uma linha só, como os outros combos.
+- **PDV → acréscimo**: o botão **%** de cada item virou **±**, e "Aplicar desconto" virou **"Desconto ou acréscimo" (F8)**. A janela tem a escolha **Desconto | Acréscimo**, em R$ ou %.
+  - No modo Gerente/Administrador o acréscimo vale direto; no modo Caixa pede a senha do gerente.
+  - O item mostra "+R$ X" embaixo do total, e os totais ganham a linha "Acréscimos".
+  - A tela do cliente **não mostra o acréscimo**: o item já aparece com o preço final.
+  - No Histórico, o item aparece com o preço ajustado e, em letra pequena, o valor acrescentado.
+- **PDV → tecla Esc**: com texto na busca, limpa a busca; com venda em andamento, cancela a venda (com a confirmação de sempre quando há itens); depois de uma consulta de preço, limpa a tela. O botão "Cancelar venda" mostra a tecla Esc. Com uma janela aberta, o Esc fecha a janela (com a pergunta de alterações não salvas, quando houver) e não mexe na venda.
+- **Histórico → copiar cada movimentação**: ícone de copiar em cada venda ou movimentação (no computador aparece ao passar o mouse). Copia só aquela venda, no formato para WhatsApp.
+- **Histórico → ⤓ Excel**: baixa uma planilha .xlsx com o que está na tela (período e filtros). Aba **Movimentações** (data, hora, movimentação, produto, marca, categoria, quantidade, valor, custo, lucro, pagamento e observação; com filtro e cabeçalho fixo) e aba **Resumo** (faturamento, custo, lucro, margem, aquisições, por forma de pagamento e por dia). No modo Caixa, sem custo e sem lucro.
+- **Venda "A receber" → selo amarelo "Pendente"** no Histórico (também quando só uma das duas formas é "A receber"). Volta a "Venda" quando o gerente troca a forma de pagamento na edição da venda. Por enquanto a venda pendente continua contando no faturamento (decisão do gerente pendente).
+
+### Alterado
+
+- **Formato do texto copiado** (copiar o dia e copiar a movimentação): `Nome · R$ PREÇO (+R$ LUCRO) [R$ CUSTO] · Pagamento`. O total do dia também traz o custo entre colchetes. No modo Caixa continua sem lucro e sem custo.
+- **Painel do Produto**: abas na ordem **Dados · Estoque · Registrar · Movimentações · Fornecedores** (o toque simples continua abrindo em Estoque). Trocar de aba com alterações não salvas pergunta "Descartar alterações?".
+- **Datas**: nenhuma movimentação aceita **data no futuro** (finalizar venda, movimentação avulsa, editar venda e movimentação, registrar entrada e saída, compra em lote). O calendário já não deixa escolher.
+- **Notificações**: venda lançada com **data anterior a hoje** não avisa os outros aparelhos (continua no log).
+- **Movimentação avulsa**: com quantidade 1, a linha de total some; saíram as dicas de custo e da observação; a ordem ficou Quantidade/Valor/Custo → **Observação** → Data/Hora → **Forma de pagamento** por último.
+- **Avisos (toasts)**: maiores e no centro da tela.
+- **Métricas**: "Evolução no tempo" no topo; Faturamento, Custo das vendas, Lucro bruto e Margem dentro do cartão **"Desempenho"**.
+- **Métricas → Produtos parados**: a data do Inventário não conta mais. Os dias contam a partir da última venda ou da compra (Aquisição). Produto que só tem a entrada de Inventário e nunca foi vendido sai do cartão.
+- **Estoque**: com estoque 0, o selo diz **"Esgotado"** (antes "estoque baixo"). O mesmo nos Pontos de atenção e no aviso.
+- **PDV (computador)**: mais espaço nas bordas (40px) e conteúdo alinhado ao topo. Em telas mais baixas os botões ficam um pouco mais compactos, para "Finalizar venda" caber.
+
+---
+
+## [2.22.0] - 2026-11-30
+
+### Alterado
+
+- **Modais com alterações não salvas**: fechar pelo ×, por "Cancelar" ou tocando fora agora pergunta **"Descartar alterações?"**, com as opções **Continuar editando** e **Descartar**. Sem alterações, fecha direto como antes. Vale para os modais de cadastro e edição (produto, painel do produto, serviço, combo e kit, promoção, compra em lote, inventário, movimentação avulsa, editar movimentação, editar venda, registrar entrada e saída, teto do MEI).
+- **Clicar fora do modal**:
+  - no **computador** (mouse), não fecha mais: o modal balança de leve para mostrar que continua aberto. Para fechar, use o × ou "Cancelar".
+  - no **celular e tablet** (toque), continua fechando como antes, com a mesma pergunta se houver alterações não salvas.
+- **Salvar fecha o modal** e mostra o aviso de salvo. O painel do produto (aba Dados) também passa a fechar depois de "Salvar".
+- **Histórico em ordem de hora**: dentro de cada dia, as movimentações seguem a hora. "Mais recentes ↓" mostra a última hora no alto; "Mais antigos ↑", a primeira. Antes, dentro do dia a ordem era a do cadastro dos produtos, e o botão só invertia a ordem dos dias. Registros antigos sem hora ficam no fim do dia.
+- **Editar venda (Gerente)**: agora dá para trocar a **data e a hora** da venda. Todos os itens da venda mudam juntos. Data no futuro não é aceita.
+- **Finalizar venda**: ao lado da data, um campo de **hora** (já vem com a hora atual). Para lançar uma venda de outro dia, ajuste a data e a hora ali.
+- **Movimentação avulsa**: também ganhou o campo de hora ao lado da data.
+- Compras, entradas e saídas registradas com a data de hoje passam a guardar a hora, para ficarem na ordem certa no Histórico.
+- **Formas de pagamento iguais em todas as telas**: Espécie, Pix, **Cartão de débito**, Cartão de crédito, **A receber** e Outros — no PDV (atalhos 1 a 6 no teclado), venda com duas formas, movimentação avulsa, editar venda, editar movimentação, registrar saída, recebimento e filtro do Histórico. Na tela de recebimento, "A receber" não aparece.
+- **Outros**: ao escolher, abre um campo para escrever qual foi (ex.: transferência, vale, permuta). É obrigatório. O texto aparece no Histórico embaixo do selo da venda, no "Copiar o dia" e no log.
+
+---
+
 ## [2.21.0] - 2026-11-30
 
 ### Alterado

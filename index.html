@@ -200,7 +200,9 @@
         <option value="">Pagamento</option>
         <option value="especie">Espécie</option>
         <option value="pix">Pix</option>
+        <option value="debito">Cartão de débito</option>
         <option value="credito">Cartão de crédito</option>
+        <option value="areceber">A receber</option>
         <option value="outros">Outros</option>
         <option value="-">Não informada</option>
       </select></label>
@@ -222,7 +224,8 @@
         <option value="nome">Produto</option>
         <option value="valor">Valor</option>
       </select></label>
-      <button class="hx-chip hx-chip-btn" id="histDir" onclick="histAlternarDir()" title="Inverter a ordem dos dias">Mais recentes ↓</button>
+      <button class="hx-chip hx-chip-btn" id="histDir" onclick="histAlternarDir()" title="Inverter a ordem">Mais recentes ↓</button>
+      <button class="hx-chip hx-chip-btn" id="hxExportar" onclick="exportarExcel()" title="Baixar as movimentações desta tela (período e filtros) em Excel">⤓ Excel</button>
       <div class="hx-busca">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input type="text" id="fhProduto" placeholder="Produto ou marca" oninput="renderHistorico()">
@@ -457,7 +460,7 @@
   <div class="modal" style="max-width:400px">
     <div class="modal-cabecalho">
       <h2 id="alTitulo">Produto</h2>
-      <button class="fechar" onclick="fechar('modalAlerta')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalAlerta')">&times;</button>
     </div>
     <div class="modal-corpo">
       <p id="alSobre" style="color:var(--texto-sec);margin-bottom:14px"></p>
@@ -485,7 +488,7 @@
   <div class="modal" style="max-width:380px">
     <div class="modal-cabecalho">
       <h2 id="tituloAcoes">Produto</h2>
-      <button class="fechar" onclick="fechar('modalAcoes')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalAcoes')">&times;</button>
     </div>
     <div class="modal-corpo">
       <div class="acoes-rapidas">
@@ -504,7 +507,7 @@
   <div class="modal" style="max-width:420px">
     <div class="modal-cabecalho">
       <h2 id="tituloRegEntrada">Produto</h2>
-      <button class="fechar" onclick="fechar('modalRegEntrada')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalRegEntrada')">&times;</button>
     </div>
     <div class="modal-corpo" id="corpoRegEntrada"></div>
   </div>
@@ -515,7 +518,7 @@
   <div class="modal" style="max-width:420px">
     <div class="modal-cabecalho">
       <h2 id="tituloRegSaida">Produto</h2>
-      <button class="fechar" onclick="fechar('modalRegSaida')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalRegSaida')">&times;</button>
     </div>
     <div class="modal-corpo" id="corpoRegSaida"></div>
   </div>
@@ -547,7 +550,7 @@
   <div class="modal" style="max-width:480px">
     <div class="modal-cabecalho">
       <h2 id="avTitulo">Movimentação avulsa</h2>
-      <button class="fechar" onclick="fechar('modalAvulsa')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalAvulsa')">&times;</button>
     </div>
     <div class="modal-corpo">
       <p class="dica" id="avIntro" style="margin:0 0 14px">Para receitas que não passam pelo estoque, como xerox, impressão, fichas de jogo, reparos ou um produto sem cadastro. Entra no Histórico e nas Métricas, sem mexer no estoque.</p>
@@ -568,19 +571,18 @@
         <div class="campo av-custo-col so-gerente"><label class="av-custo-chk"><input type="checkbox" id="avTemCusto" onchange="avulsaCusto()"> Houve custo?</label>
           <div id="avCustoCampo" style="display:none"><input type="number" id="avCusto" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="avulsaTotais()" aria-label="Custo por unidade (R$)"></div></div>
       </div>
-      <div class="dica av-custo-dica so-gerente" id="avCustoDica" style="display:none">Custo por unidade. Ex.: papel e tinta da impressão, peça usada no reparo. Entra nas Métricas como custo, para o lucro ficar certo.</div>
       <div class="av-total" id="avTotal"></div>
-      <div class="campo" id="avCampoData"><label>Data</label><input type="date" id="avData"></div>
+      <div class="campo campo-obs"><label>Observação (opcional)</label>
+        <textarea id="avObs" maxlength="200" rows="2" placeholder="Ex: cliente volta amanhã para trocar a cor"></textarea></div>
+      <div class="linha-campos" id="avCampoData"><div class="campo"><label>Data</label><input type="date" id="avData"></div><div class="campo"><label>Hora</label><input type="time" id="avHora"></div></div>
       <div id="avBlocoPag">
       <label class="pdv-fin-rot">Forma de pagamento</label>
       <div class="pdv-pags" id="avPags"></div>
+      <div class="campo pag-outro-campo" id="avOutroCampo" hidden><label>Qual forma de pagamento?</label><input type="text" id="avOutro" maxlength="40" placeholder="Ex: transferência, vale, permuta" autocomplete="off"></div>
       </div>
-      <div class="campo campo-obs"><label>Observação (opcional)</label>
-        <textarea id="avObs" maxlength="200" rows="2" placeholder="Ex: cliente volta amanhã para trocar a cor"></textarea>
-        <div class="dica">Só um lembrete: aparece no Histórico, abaixo da movimentação. Não muda o estoque nem os valores.</div></div>
       <div class="rodape-modal" style="margin-top:16px">
         <button class="btn btn-vermelho" id="avExcluir" style="margin-right:auto;display:none" onclick="excluirAvulsa()">Excluir</button>
-        <button class="btn btn-claro" onclick="fechar('modalAvulsa')">Cancelar</button>
+        <button class="btn btn-claro" onclick="fecharModal('modalAvulsa')">Cancelar</button>
         <button class="btn btn-amarelo" id="avSalvar" onclick="salvarAvulsa()">Salvar</button>
       </div>
     </div>
@@ -592,7 +594,7 @@
   <div class="modal modal-rola" style="max-width:620px">
     <div class="modal-cabecalho">
       <h2 id="infoTitulo">Detalhes</h2>
-      <button class="fechar" onclick="fechar('modalInfo')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalInfo')">&times;</button>
     </div>
     <div class="modal-corpo" id="infoCorpo"></div>
   </div>
@@ -627,7 +629,7 @@
   <div class="modal" style="max-width:420px">
     <div class="modal-cabecalho">
       <h2 id="svTituloModal">Novo serviço</h2>
-      <button class="fechar" onclick="fechar('modalServico')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalServico')">&times;</button>
     </div>
     <div class="modal-corpo">
       <div class="campo"><label>Nome do serviço</label><input type="text" id="svNome" maxlength="60" placeholder="Ex: Impressão colorida (folha)"></div>
@@ -642,7 +644,7 @@
         <input type="url" id="svFoto" placeholder="https://… — aparece no visor do PDV e na tela do cliente" autocapitalize="off" spellcheck="false"></div>
       <div class="rodape-modal">
         <button class="btn btn-claro" id="svExcluir" style="margin-right:auto;color:var(--vermelho)" onclick="excluirServico()">Excluir</button>
-        <button class="btn btn-claro" onclick="fechar('modalServico')">Cancelar</button>
+        <button class="btn btn-claro" onclick="fecharModal('modalServico')">Cancelar</button>
         <button class="btn btn-amarelo" onclick="salvarServico()">Salvar</button>
       </div>
     </div>
@@ -656,7 +658,7 @@
   <div class="modal modal-rola" style="max-width:560px">
     <div class="modal-cabecalho">
       <h2 id="cbTituloModal">Novo combo</h2>
-      <button class="fechar" onclick="fechar('modalCombo')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalCombo')">&times;</button>
     </div>
     <div class="modal-corpo">
       <div id="cbEscolha">
@@ -667,7 +669,7 @@
           <button type="button" class="cb-tipo" onclick="comboEscolherTipo('kit')"><b>Monte seu Kit</b>
             <span>O cliente escolhe 1 item de cada etapa e paga um preço único. Ex.: 1 cabo + 1 fonte, à escolha.</span></button>
         </div>
-        <div class="rodape-modal"><button class="btn btn-claro" onclick="fechar('modalCombo')">Cancelar</button></div>
+        <div class="rodape-modal"><button class="btn btn-claro" onclick="fecharModal('modalCombo')">Cancelar</button></div>
       </div>
       <div id="cbForm">
         <div class="cb-tipo-atual" id="cbTipoAtual"></div>
@@ -704,9 +706,41 @@
         </div>
         <div class="rodape-modal">
           <button class="btn btn-claro" id="cbExcluir" style="margin-right:auto;color:var(--vermelho)" onclick="excluirCombo()">Excluir</button>
-          <button class="btn btn-claro" onclick="fechar('modalCombo')">Cancelar</button>
+          <button class="btn btn-claro" onclick="fecharModal('modalCombo')">Cancelar</button>
           <button class="btn btn-amarelo" onclick="salvarCombo()">Salvar</button>
         </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Modal: montar combo do gerente no PDV (2.23.0) — não fica salvo em Ajustes da Loja ===== -->
+<div class="overlay" id="modalMontarCombo">
+  <div class="modal modal-rola" style="max-width:620px">
+    <div class="modal-cabecalho">
+      <h2>Montar combo</h2>
+      <button class="fechar" onclick="fecharModal('modalMontarCombo')">&times;</button>
+    </div>
+    <div class="modal-corpo">
+      <p class="dica" style="margin:0 0 14px">Combo só desta venda, com o valor que o gerente decidir. Não fica salvo em Ajustes da Loja. O cliente vê o nome e o valor total, sem o preço de cada item.</p>
+      <div class="linha-campos">
+        <div class="campo"><label>Nome do combo</label><input type="text" id="mcTitulo" maxlength="60" placeholder="Ex: Kit Playstation completo"></div>
+        <div class="campo" style="flex:.6"><label>Valor total (R$)</label><input type="number" id="mcValor" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="montarComboResumo()"></div>
+      </div>
+      <label class="pdv-fin-rot">Itens do combo</label>
+      <div class="cb-busca">
+        <input type="text" id="mcBusca" placeholder="Buscar produto ou serviço para incluir" autocomplete="off" oninput="montarComboBuscar()" onfocus="montarComboBuscar()" onblur="setTimeout(()=>{document.getElementById('mcSugestoes').innerHTML=''},150)">
+        <div class="cb-sugestoes" id="mcSugestoes"></div>
+      </div>
+      <div class="mc-avulsos">
+        <button type="button" class="btn btn-claro btn-mini" onclick="montarComboAvulso('produto')">+ Produto avulso</button>
+        <button type="button" class="btn btn-claro btn-mini" onclick="montarComboAvulso('servico')">+ Serviço avulso</button>
+      </div>
+      <ul class="cb-itens mc-itens" id="mcItens"></ul>
+      <div class="mc-resumo" id="mcResumo"></div>
+      <div class="rodape-modal">
+        <button class="btn btn-claro" onclick="fecharModal('modalMontarCombo')">Cancelar</button>
+        <button class="btn btn-amarelo" onclick="montarComboConfirmar()">Colocar na venda</button>
       </div>
     </div>
   </div>
@@ -717,7 +751,7 @@
   <div class="modal modal-rola" style="max-width:600px">
     <div class="modal-cabecalho">
       <h2 id="kmTitulo">Montar kit</h2>
-      <button class="fechar" onclick="fechar('modalKit')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalKit')">&times;</button>
     </div>
     <div class="modal-corpo">
       <div class="km-passos" id="kmPassos"></div>
@@ -732,10 +766,11 @@
   <div class="modal modal-rola" style="max-width:640px">
     <div class="modal-cabecalho">
       <h2>Editar venda</h2>
-      <button class="fechar" onclick="fechar('modalEditarVenda')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalEditarVenda')">&times;</button>
     </div>
     <div class="modal-corpo">
       <p class="dica" id="evSobre" style="margin:0 0 12px"></p>
+      <div class="linha-campos"><div class="campo"><label>Data da venda</label><input type="date" id="evData"></div><div class="campo"><label>Hora</label><input type="time" id="evHora"></div></div>
       <div class="ev-cab"><span>Item</span><span class="c">Qtd</span><span class="r">Unit. (R$)</span><span class="r">Total</span><span></span></div>
       <div class="ev-lista" id="evLista"></div>
       <div class="cb-busca" style="margin-top:12px">
@@ -745,12 +780,12 @@
       <label class="pdv-fin-rot" style="margin-top:16px">Forma de pagamento</label>
       <div id="evPagNota"></div>
       <div class="pdv-pags" id="evPags"></div>
+      <div class="campo pag-outro-campo" id="evOutroCampo" hidden><label>Qual forma de pagamento?</label><input type="text" id="evOutro" maxlength="40" placeholder="Ex: transferência, vale, permuta" autocomplete="off"></div>
       <div class="pdv-fin-resumo" id="evTotais" style="margin-top:16px"></div>
       <div class="campo campo-obs"><label>Observação (opcional)</label>
-        <textarea id="evObs" maxlength="200" rows="2" placeholder="Ex: cliente volta amanhã para trocar a cor"></textarea>
-        <div class="dica">Só um lembrete: aparece no Histórico, abaixo da movimentação. Não muda o estoque nem os valores.</div></div>
+        <textarea id="evObs" maxlength="200" rows="2" placeholder="Ex: cliente volta amanhã para trocar a cor"></textarea></div>
       <div class="rodape-modal">
-        <button class="btn btn-claro" onclick="fechar('modalEditarVenda')">Cancelar</button>
+        <button class="btn btn-claro" onclick="fecharModal('modalEditarVenda')">Cancelar</button>
         <button class="btn btn-amarelo" onclick="evSalvar()">Salvar venda</button>
       </div>
     </div>
@@ -761,7 +796,7 @@
   <div class="modal modal-rola" style="max-width:480px">
     <div class="modal-cabecalho">
       <h2 id="pmTituloModal">Nova promoção</h2>
-      <button class="fechar" onclick="fechar('modalPromocao')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalPromocao')">&times;</button>
     </div>
     <div class="modal-corpo">
       <div class="campo">
@@ -792,7 +827,7 @@
         <span class="sbx-chave"><input type="checkbox" id="pmAtiva"><i></i></span></label>
       <div class="rodape-modal">
         <button class="btn btn-claro" id="pmExcluir" style="margin-right:auto;color:var(--vermelho)" onclick="excluirPromocao()">Excluir</button>
-        <button class="btn btn-claro" onclick="fechar('modalPromocao')">Cancelar</button>
+        <button class="btn btn-claro" onclick="fecharModal('modalPromocao')">Cancelar</button>
         <button class="btn btn-amarelo" onclick="salvarPromocao()">Salvar</button>
       </div>
     </div>
@@ -802,12 +837,16 @@
 <div class="overlay" id="modalDesconto">
   <div class="modal" style="max-width:400px">
     <div class="modal-cabecalho">
-      <h2 id="dcTitulo">Aplicar desconto</h2>
-      <button class="fechar" onclick="fechar('modalDesconto')">&times;</button>
+      <h2 id="dcTitulo">Desconto ou acréscimo</h2>
+      <button class="fechar" onclick="fecharModal('modalDesconto')">&times;</button>
     </div>
     <div class="modal-corpo">
       <p id="dcSobre" style="margin-bottom:12px;color:var(--texto-sec)"></p>
-      <div class="pdv-alterna" role="group" aria-label="Tipo de desconto">
+      <div class="pdv-alterna dc-modo" role="group" aria-label="Desconto ou acréscimo">
+        <button type="button" id="dcModoDesc" onclick="descontoModo('desc')">Desconto</button>
+        <button type="button" id="dcModoAcr" onclick="descontoModo('acr')">Acréscimo</button>
+      </div>
+      <div class="pdv-alterna" role="group" aria-label="Em reais ou em porcentagem">
         <button type="button" id="dcTipoValor" onclick="descontoTipo('valor')">Em R$</button>
         <button type="button" id="dcTipoPct" onclick="descontoTipo('pct')">Em %</button>
       </div>
@@ -818,7 +857,7 @@
       <div class="pdv-previa" id="dcPrevia"></div>
       <div class="rodape-modal">
         <button class="btn btn-claro" id="dcRemover" style="margin-right:auto" onclick="descontoRemover()">Remover</button>
-        <button class="btn btn-claro" onclick="fechar('modalDesconto')">Cancelar</button>
+        <button class="btn btn-claro" onclick="fecharModal('modalDesconto')">Cancelar</button>
         <button class="btn btn-amarelo" onclick="descontoAplicar()">Aplicar</button>
       </div>
     </div>
@@ -830,7 +869,7 @@
   <div class="modal" style="max-width:480px">
     <div class="modal-cabecalho">
       <h2>Finalizar venda</h2>
-      <button class="fechar" onclick="fechar('modalFinalizar')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalFinalizar')">&times;</button>
     </div>
     <div class="modal-corpo">
       <div class="pdv-fin-resumo" id="finResumo"></div>
@@ -839,19 +878,20 @@
       <!-- Pagar com duas formas: valor da 1ª forma; a 2ª fica com o restante -->
       <div class="pdv-dividir" id="finDividir" hidden>
         <div class="pdv-div-linha">
-          <select id="finPag1" aria-label="Primeira forma de pagamento"></select>
+          <select id="finPag1" aria-label="Primeira forma de pagamento" onchange="pdvOutroTela()"></select>
           <input type="number" id="finValor1" min="0" step="0.01" placeholder="Valor (R$)" inputmode="decimal" oninput="pdvDividirResto()"
             onkeydown="if(event.key==='Enter'){event.preventDefault();pdvConfirmar();}">
         </div>
         <div class="pdv-div-linha">
-          <select id="finPag2" aria-label="Segunda forma de pagamento"></select>
+          <select id="finPag2" aria-label="Segunda forma de pagamento" onchange="pdvOutroTela()"></select>
           <div class="pdv-div-resto"><small>Restante</small><b id="finValor2">—</b></div>
         </div>
       </div>
+      <div class="campo pag-outro-campo" id="finOutroCampo" hidden><label>Qual forma de pagamento?</label><input type="text" id="finOutro" maxlength="40" placeholder="Ex: transferência, vale, permuta" autocomplete="off"></div>
       <button type="button" class="pdv-fin-dividir" id="finDividirBtn" onclick="pdvDividir()">Pagar com duas formas de pagamento</button>
-      <div class="campo" style="margin-top:14px"><label>Data da venda</label><input type="date" id="finData"></div>
+      <div class="linha-campos" style="margin-top:14px"><div class="campo"><label>Data da venda</label><input type="date" id="finData"></div><div class="campo"><label>Hora</label><input type="time" id="finHora"></div></div>
       <div class="rodape-modal">
-        <button class="btn btn-claro" onclick="fechar('modalFinalizar')">Voltar</button>
+        <button class="btn btn-claro" onclick="fecharModal('modalFinalizar')">Voltar</button>
         <button class="btn btn-amarelo" id="finConfirmar" onclick="pdvConfirmar()">Confirmar venda</button>
       </div>
     </div>
@@ -863,7 +903,7 @@
   <div class="modal" style="max-width:680px">
     <div class="modal-cabecalho">
       <h2>Nova compra em lote</h2>
-      <button class="fechar" onclick="fechar('modalCompra')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalCompra')">&times;</button>
     </div>
     <div class="modal-corpo">
       <div class="campo"><label>Data da compra</label><input type="date" id="compraData"></div>
@@ -871,7 +911,7 @@
       <div id="compraLinhas"></div>
       <button class="btn btn-claro btn-mini" onclick="adicionarLinhaCompra()">+ Adicionar item</button>
       <div class="rodape-modal" style="margin-top:16px">
-        <button class="btn btn-claro" onclick="fechar('modalCompra')">Cancelar</button>
+        <button class="btn btn-claro" onclick="fecharModal('modalCompra')">Cancelar</button>
         <button class="btn btn-amarelo" onclick="registrarCompraLote()">Registrar compra</button>
       </div>
     </div>
@@ -883,7 +923,7 @@
   <div class="modal" style="max-width:480px">
     <div class="modal-cabecalho">
       <h2 id="tituloReceber">Recebimentos pendentes</h2>
-      <button class="fechar" onclick="fechar('modalReceber')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalReceber')">&times;</button>
     </div>
     <div class="modal-corpo" id="corpoReceber"></div>
   </div>
@@ -894,7 +934,7 @@
   <div class="modal">
     <div class="modal-cabecalho">
       <h2 id="tituloProduto">Novo produto</h2>
-      <button class="fechar" onclick="fechar('modalProduto')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalProduto')">&times;</button>
     </div>
     <div class="modal-corpo">
       <input type="hidden" id="produtoId">
@@ -957,7 +997,7 @@
       <div class="rodape-modal">
         <button class="btn btn-vermelho" id="btnExcluirProduto" style="display:none" onclick="excluirProduto()">Excluir</button>
         <button class="btn btn-claro" id="btnArquivarProduto" style="margin-right:auto;display:none" onclick="alternarArquivoProduto()">Arquivar</button>
-        <button class="btn btn-claro" onclick="fechar('modalProduto')">Cancelar</button>
+        <button class="btn btn-claro" onclick="fecharModal('modalProduto')">Cancelar</button>
         <button class="btn btn-amarelo" onclick="salvarProduto()">Salvar</button>
       </div>
     </div>
@@ -984,7 +1024,7 @@
   <div class="modal" style="max-width:640px">
     <div class="modal-cabecalho">
       <h2 id="tituloMov">Produto</h2>
-      <button class="fechar" onclick="fechar('modalMov')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalMov')">&times;</button>
     </div>
     <div class="modal-corpo" id="corpoMov"></div>
   </div>
@@ -995,7 +1035,7 @@
   <div class="modal" style="max-width:460px">
     <div class="modal-cabecalho">
       <h2>Confirmar entrada</h2>
-      <button class="fechar" onclick="fechar('modalEntrada')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalEntrada')">&times;</button>
     </div>
     <div class="modal-corpo" id="corpoEntrada"></div>
   </div>
@@ -1038,7 +1078,7 @@
   <div class="modal" style="max-width:440px">
     <div class="modal-cabecalho">
       <h2>Conectar com o aparelho do gerente</h2>
-      <button class="fechar" onclick="fechar('modalConectarCodigo')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalConectarCodigo')">&times;</button>
     </div>
     <div class="modal-corpo">
       <!-- 1. Ler o QR code (padrão) -->
@@ -1046,7 +1086,7 @@
         <p class="cc-instr">No aparelho do gerente, abra Configurações → Aparelhos conectados → <b>Conectar novo aparelho</b> e aponte esta câmera para o QR code.</p>
         <div class="cc-camera"><video id="ccVideo" playsinline muted></video><i class="cc-mira"></i><span id="ccCamMsg">Abrindo a câmera…</span></div>
         <div class="rodape-modal">
-          <button class="btn btn-claro" onclick="fechar('modalConectarCodigo')">Cancelar</button>
+          <button class="btn btn-claro" onclick="fecharModal('modalConectarCodigo')">Cancelar</button>
           <button class="btn btn-claro" onclick="conectarPasso('manual')">Tentar de outro jeito</button>
         </div>
       </div>
@@ -1075,7 +1115,7 @@
           <button type="button" id="ccIrSenha" onclick="conectarPasso('senha')">Sou o gerente: conectar com a senha da sincronização</button>
         </div>
         <div class="rodape-modal">
-          <button class="btn btn-claro" onclick="fechar('modalConectarCodigo')">Cancelar</button>
+          <button class="btn btn-claro" onclick="fecharModal('modalConectarCodigo')">Cancelar</button>
           <button class="btn btn-amarelo cc-confirmar" onclick="conectarCodigoConfirmar()">Conectar</button>
         </div>
       </div>
@@ -1089,7 +1129,7 @@
         </div>
         <div class="cc-links"><button type="button" onclick="conectarPasso('manual')">Voltar ao código</button></div>
         <div class="rodape-modal">
-          <button class="btn btn-claro" onclick="fechar('modalConectarCodigo')">Cancelar</button>
+          <button class="btn btn-claro" onclick="fecharModal('modalConectarCodigo')">Cancelar</button>
           <button class="btn btn-amarelo" id="ccSenhaConectar" onclick="conectarComSenha()">Conectar</button>
         </div>
       </div>
@@ -1101,7 +1141,7 @@
   <div class="modal modal-rola" style="max-width:1080px">
     <div class="modal-cabecalho">
       <h2>Log de alterações</h2>
-      <button class="fechar" onclick="fechar('modalLog')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalLog')">&times;</button>
     </div>
     <div class="modal-corpo">
       <p class="dica" style="margin:0 0 12px">O que cada aparelho fez, do mais recente para o mais antigo. O log não pode ser apagado nem editado; o que tem mais de 1 ano sai sozinho. Ações no Modo Faz-de-Conta não entram.</p>
@@ -1150,8 +1190,8 @@
     <div class="modal-corpo">
       <p id="confirmaTexto" style="margin-bottom:16px"></p>
       <div class="rodape-modal">
-        <button class="btn btn-claro" onclick="cancelarConfirma()">Cancelar</button>
-        <button class="btn btn-amarelo" onclick="confirmarConfirma()">Confirmar</button>
+        <button class="btn btn-claro" id="confirmaNao" onclick="cancelarConfirma()">Cancelar</button>
+        <button class="btn btn-amarelo" id="confirmaSim" onclick="confirmarConfirma()">Confirmar</button>
       </div>
     </div>
   </div>
@@ -1162,7 +1202,7 @@
   <div class="modal" style="max-width:460px">
     <div class="modal-cabecalho">
       <h2>Configurar teto do MEI</h2>
-      <button class="fechar" onclick="fechar('modalTeto')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalTeto')">&times;</button>
     </div>
     <div class="modal-corpo">
       <div class="campo">
@@ -1177,7 +1217,7 @@
       </div>
       <div class="caixa destaque fin-previa"><span>Teto que será usado</span><b id="tetoPrevia">—</b><div class="margem" id="tetoPreviaInfo"></div></div>
       <div class="rodape-modal">
-        <button class="btn btn-claro" onclick="fechar('modalTeto')">Cancelar</button>
+        <button class="btn btn-claro" onclick="fecharModal('modalTeto')">Cancelar</button>
         <button class="btn btn-amarelo" onclick="salvarConfigTeto()">Salvar</button>
       </div>
     </div>
@@ -1189,11 +1229,11 @@
   <div class="modal" style="max-width:440px">
     <div class="modal-cabecalho">
       <h2 id="avisoTitulo">Aviso</h2>
-      <button class="fechar" onclick="fechar('modalAviso')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalAviso')">&times;</button>
     </div>
     <div class="modal-corpo">
       <div id="avisoTexto" style="margin-bottom:16px"></div>
-      <div class="rodape-modal"><button class="btn btn-amarelo" id="avisoBotao" onclick="fechar('modalAviso')">Entendi</button></div>
+      <div class="rodape-modal"><button class="btn btn-amarelo" id="avisoBotao" onclick="fecharModal('modalAviso')">Entendi</button></div>
     </div>
   </div>
 </div>
@@ -1203,7 +1243,7 @@
   <div class="modal" style="max-width:440px">
     <div class="modal-cabecalho">
       <h2>Editar movimentação</h2>
-      <button class="fechar" onclick="fechar('modalEditMov')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalEditMov')">&times;</button>
     </div>
     <div class="modal-corpo" id="corpoEditMov"></div>
   </div>
@@ -1214,7 +1254,7 @@
   <div class="modal" style="max-width:400px">
     <div class="modal-cabecalho">
       <h2>Escolher período</h2>
-      <button class="fechar" onclick="fechar('modalPeriodo')">&times;</button>
+      <button class="fechar" onclick="fecharModal('modalPeriodo')">&times;</button>
     </div>
     <div class="modal-corpo">
       <div class="linha-campos">
@@ -1222,7 +1262,7 @@
         <div class="campo"><label>Até</label><input type="date" id="perAte"></div>
       </div>
       <div class="rodape-modal">
-        <button class="btn btn-claro" onclick="fechar('modalPeriodo')">Cancelar</button>
+        <button class="btn btn-claro" onclick="fecharModal('modalPeriodo')">Cancelar</button>
         <button class="btn btn-amarelo" onclick="aplicarPeriodoPersonalizado()">Aplicar</button>
       </div>
     </div>

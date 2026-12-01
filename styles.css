@@ -1932,3 +1932,78 @@ body:not(.acesso-total) .linha-campos.av-linha{grid-template-columns:minmax(0,.7
 .km-mig.atual{color:var(--texto);font-weight:700;text-decoration:underline;text-decoration-color:var(--amarelo);text-decoration-thickness:3px;text-underline-offset:5px}
 .km-mig-fim{cursor:default}
 .km-sep{color:var(--texto-sec);font-size:15px}
+
+/* =========================================================
+   2.22.0 — clicar fora do modal no computador: ele balança de leve e continua aberto
+   ========================================================= */
+@keyframes balanca{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.modal.balanca{animation:balanca .28s ease-in-out}
+@media (prefers-reduced-motion:reduce){ .modal.balanca{animation:none} }
+/* Forma de pagamento "Outros": campo para escrever qual (2.22.0) */
+.pag-outro-campo{margin-top:12px}
+.pag-outro-campo[hidden],.pag-outro[hidden]{display:none !important}
+.pag-campo{display:flex;flex-direction:column;gap:6px;min-width:0}
+input.pag-outro{width:100%;padding:10px 12px;border:1px solid var(--borda);border-radius:10px;background:#fff;font-size:15px;margin-top:6px}
+
+/* =========================================================
+   2.23.0
+   ========================================================= */
+/* Toast maior e no centro da tela (em todas as telas) */
+#toast,body.modo-pdv #toast{
+  top:50% !important;bottom:auto !important;left:50%;
+  transform:translate(-50%,-50%) scale(.92);
+  padding:20px 30px;font-size:18px;font-weight:600;text-align:center;line-height:1.35;
+  border-radius:16px;max-width:min(480px,88vw);box-shadow:0 12px 40px rgba(0,0,0,.35);
+  transition:transform .2s,opacity .2s;
+}
+#toast.mostra,body.modo-pdv #toast.mostra{transform:translate(-50%,-50%) scale(1)}
+/* PDV no PC: mais respiro (40px) e alinhado ao topo */
+@media(min-width:901px){
+  body.modo-pdv main{padding:40px max(40px, calc((100% - 1560px) / 2)) 40px}
+  #viewPdv:not([hidden]){justify-content:flex-start}
+}
+.ds-tiles.ds-tiles-card{margin-bottom:0}
+.hx-valor.pend{color:#8A6D00}
+/* Histórico: copiar uma movimentação (canto de baixo da coluna da movimentação) */
+.hx-linha .hx-mov{position:relative}
+.hx-copiar-mov{position:absolute;right:0;bottom:-4px;width:30px;height:30px;padding:0;border:1px solid var(--borda);border-radius:8px;background:#fff;color:var(--texto-sec);display:grid;place-items:center;cursor:pointer}
+.hx-copiar-mov svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.hx-copiar-mov:hover{color:var(--texto);border-color:var(--borda-forte)}
+@media (hover:hover) and (pointer:fine){
+  .hx-copiar-mov{opacity:0;transition:opacity .12s}
+  .hx-linha:hover .hx-copiar-mov,.hx-grupo:hover .hx-grupo-cab .hx-copiar-mov,.hx-copiar-mov:focus-visible{opacity:1}
+}
+/* Desconto | Acréscimo (PDV) */
+.dc-modo{margin-bottom:10px}
+.dc-modo button.ativo{background:var(--amarelo);color:var(--preto)}
+.pdv-ico.pdv-ico-ajuste{font-size:19px;font-weight:700}
+.pdv-item-total small.pdv-acr{color:var(--texto);font-weight:600}
+.hx-valor small.hx-acr{color:var(--texto-sec)}
+/* Montar combo (Gerente) */
+.mc-avulsos{display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 10px}
+.mc-item{display:grid;grid-template-columns:minmax(0,1fr) auto 92px 34px;align-items:center;gap:10px;padding:8px 10px;border-top:1px solid var(--borda);background:#fff}
+.mc-item:first-child{border-top:none}
+.mc-item .pdv-qtd{width:118px}
+.mc-tot{text-align:right;white-space:nowrap}
+.mc-resumo{background:var(--bg);border-radius:12px;padding:12px 14px;margin-bottom:16px;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.mc-resumo>div{display:flex;justify-content:space-between;gap:12px;color:var(--texto-sec)}
+.mc-resumo>div b{color:var(--texto);white-space:nowrap}
+.mc-resumo .mc-valor{border-top:1px solid var(--borda);padding-top:8px;margin-top:2px}
+.mc-resumo .mc-valor b{font-family:var(--display);font-size:22px}
+.mc-resumo .mc-lucro b{color:var(--verde)}
+.mc-resumo .mc-lucro.neg b{color:var(--vermelho)}
+.mc-resumo .mc-nota{font-size:14px}
+.mc-resumo .dc-alerta{display:block;color:var(--vermelho)}
+@media(max-width:520px){ .mc-item{grid-template-columns:minmax(0,1fr) auto 34px} .mc-tot{display:none} }
+/* PDV (PC): "Desconto/acréscimo" e "Montar combo" lado a lado; telas baixas com botões mais compactos */
+.pdv-acoes-par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;flex-shrink:0}
+.pdv-acoes-par .pdv-btn{min-height:54px;padding-left:8px;padding-right:8px}
+@media(min-width:901px) and (max-height:860px){
+  .pdv-acoes{gap:8px}
+  .pdv-acoes .pdv-btn,.pdv-acoes-par .pdv-btn{min-height:46px}
+  .pdv-acoes-par{gap:8px}
+  .pdv-btn.pdv-finalizar{min-height:60px}
+}
+.pdv-acoes-par kbd{display:none}   /* F8 continua funcionando; no par não cabe */
+.pdv-acoes-par .pdv-btn{font-size:15px}
+.pdv-acoes-par .pdv-btn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
