@@ -32,6 +32,14 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 
 ---
 
+## [2.23.1] - 2026-12-01
+
+### Corrigido
+
+- Histórico: o botão de copiar de cada movimentação fica **sempre visível no celular** (e em qualquer tela estreita, até 900px). Só no computador de tela larga ele aparece ao passar o mouse.
+
+---
+
 ## [2.23.0] - 2026-12-01
 
 ### Adicionado

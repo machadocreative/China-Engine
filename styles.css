@@ -1969,7 +1969,8 @@ input.pag-outro{width:100%;padding:10px 12px;border:1px solid var(--borda);borde
 .hx-copiar-mov{position:absolute;right:0;bottom:-4px;width:30px;height:30px;padding:0;border:1px solid var(--borda);border-radius:8px;background:#fff;color:var(--texto-sec);display:grid;place-items:center;cursor:pointer}
 .hx-copiar-mov svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .hx-copiar-mov:hover{color:var(--texto);border-color:var(--borda-forte)}
-@media (hover:hover) and (pointer:fine){
+/* 2.23.1: só some (até passar o mouse) no computador de tela larga; no celular e em tela estreita fica sempre visível */
+@media (hover:hover) and (pointer:fine) and (min-width:901px){
   .hx-copiar-mov{opacity:0;transition:opacity .12s}
   .hx-linha:hover .hx-copiar-mov,.hx-grupo:hover .hx-grupo-cab .hx-copiar-mov,.hx-copiar-mov:focus-visible{opacity:1}
 }
