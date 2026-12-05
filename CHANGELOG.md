@@ -20,6 +20,18 @@ e o projeto segue o [Versionamento Semântico](https://semver.org/lang/pt-BR/):
 
 ## Planejado (futuro — fora do escopo atual)
 
+Expansão para outras lojas (anotado em 02/12/2026):
+
+- **Nível "Operador do Sistema"**, acima do Gerente, para quem administra o app em várias lojas.
+  - Pode mexer nas configurações da loja: módulos (Serviços, Promoções, Combos e Kits e outros ajustes da loja), backups e outras opções de sistema que venham depois.
+  - **Não pode** alterar dados da loja (preços, custos, estoque, vendas e outras edições): essas ações sempre pedem a **senha do gerente**, que o Operador nunca vê.
+  - Não aparece na lista de "Aparelhos conectados" da loja.
+- **Vale-compra (ou vale-troca)**: código de barras de uso único com um valor, impresso em etiqueta para entregar ao cliente. Serve para a sobra de uma troca e para promoções, como sorteios de vale-compra na loja. No PDV, é bipado como forma de pagamento e deixa de valer depois de usado.
+- **Backup automático no Google Drive** (Google Apps Script): cópia diária ou semanal dos dados de cada loja numa pasta do Drive, com limpeza dos arquivos antigos e aviso por e-mail em caso de falha. Já pensado para várias lojas.
+- **Numeração das vendas**: cada venda com um número curto (ex.: 2612-014), para achar uma venda no Histórico, citar num recibo e ligar troca e fiado à venda original.
+- **Fiado (A receber) num fluxo só**: um "Receber" único no sino para dar baixa nas vendas pendentes, identificado pelo número da venda. Falta decidir com o gerente se o "A receber" conta no faturamento antes de ser pago.
+- **Manual do usuário em linguagem simples**: guia passo a passo das telas e tarefas do dia a dia (vender, trocar, registrar compra, fechar o caixa). Fica para quando as funções estiverem estáveis, para o manual não ficar desatualizado logo.
+
 Próximas etapas do módulo financeiro (iniciado na 0.4.0 com o Faturamento MEI),
 integrando as movimentações de entrada e saída com a gestão financeira da loja:
 
@@ -29,6 +41,40 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 - Emissão/registro de recibo fiscal.
 - Registro de despesas da loja (aluguel, energia, internet, funcionários, compra de insumos etc.).
 - Apuração de lucro da operação (entender se o negócio dá lucro de fato).
+
+---
+
+## [2.24.0] - 2026-12-05
+
+### Adicionado
+
+- **PDV → Devolução e troca.** No caixa livre, três botões grandes logo abaixo do campo de leitura: **Iniciar venda** (F2), **Montar combo** (só Gerente) e **Devolução** (F6).
+  - Em Devolução, cada produto lido vira **crédito** pelo preço atual. O valor do crédito pode ser mudado (✎); no modo Caixa, isso pede a senha do gerente.
+  - **Próximo** passa para a compra nova: o crédito abate o total. Dá para voltar e devolver mais itens.
+  - Se o crédito for maior que a compra, a sobra é **troco**, devolvido em Espécie ou Pix (escolhido ao finalizar). "Só devolver" devolve tudo como troco.
+  - O produto devolvido **volta ao estoque** (entrada com o selo **Devolução**, pelo custo médio do produto). O gerente avalia depois e, se for o caso, registra a saída "Perda / avaria".
+  - No Histórico, a troca fica num bloco só: o valor grande é o que entrou (ou saiu, se houve troco) e, embaixo, "Crédito de R$ X".
+  - Nas Métricas, a devolução estorna a venda: tira o faturamento e o lucro do item devolvido. A parte paga com crédito aparece como forma de pagamento **"Crédito de troca"**.
+  - A tela do cliente mostra os itens devolvidos, o crédito e o valor a pagar ou o troco.
+- **Ajustes da Loja → Fornecedores.** Para cada fornecedor: produtos comprados, número de aquisições, unidades, **gasto total** e **lucro** das vendas desses produtos. Tocar abre os detalhes por produto e por compra.
+  - O lucro segue o lote (FIFO): cada unidade vendida conta para o fornecedor da compra de onde ela saiu.
+  - Compras sem fornecedor aparecem juntas em "Sem fornecedor informado".
+- **Estoque:** miniatura da foto ao lado do nome, como em Serviços. Sem foto, um quadrado tracejado (no Estoque e em Serviços) mantém os nomes alinhados.
+- **Compra em lote:** "Estoque mínimo" e **código de barras** (câmera, gerar código da loja e imprimir etiqueta) no cadastro de produto novo.
+- **Histórico:** filtro **"Pendente"** no Tipo (vendas com pagamento A receber e os "A receber" antigos ainda não recebidos) e opção **"Devolução"**.
+
+### Alterado
+
+- **Campos de busca** maiores e iguais em todas as telas (Estoque, Serviços, Histórico, combos, kits, compra em lote e editar venda), com **×** para limpar.
+- **Histórico:** Tipo, Categoria e Pagamento viraram listas de **caixinhas** (dá para marcar várias). O filtro mostra quantas estão marcadas, ex.: "Tipo (2)", e tem o botão "Limpar". Valor, Ordenar e Mais recentes continuam como estavam.
+- **Histórico:** o botão **Excel** subiu para a linha do período, ao lado do olho.
+- **Compra em lote:** saiu o botão **+** ao lado do produto. O produto novo é cadastrado pela opção "Cadastrar novo produto" da lista, que agora aparece já ao tocar no campo. O cadastro tem o mesmo visual do "Novo produto".
+- **Inventário:** o grupo **"Já cadastrados no Estoque"** vem do próprio Estoque (nome, marca e preço atuais; quantidade = entradas de inventário). Entram também os produtos com entrada de inventário feita fora da lista. Tocar abre o Painel do Produto.
+- Venda com troca não abre a "Editar venda" inteira: cada item é editado com toque longo.
+
+### Removido
+
+- Motivo **"Devolução"** em Registrar saída: a devolução agora é feita pelo PDV (registros antigos continuam como estão).
 
 ---
 

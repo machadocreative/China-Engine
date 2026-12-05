@@ -83,6 +83,8 @@
         <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>
       </button>
     </div>
+    <!-- Caixa livre (2.24.0): três botões grandes logo abaixo do campo de leitura -->
+    <div class="pdv-inicio" id="pdvInicio"></div>
     <!-- Itens da venda (tabela de uma linha por item): só com a venda iniciada -->
     <div class="pdv-venda">
       <div class="pdv-lista-cab" id="pdvListaCab"></div>
@@ -120,9 +122,10 @@
         <option value="movimentacao">Ordenar: Data de movimentação</option>
       </select></label>
       <button class="hx-chip hx-chip-btn" id="btnDir" onclick="alternarDirecao()" title="Inverter a ordem">Crescente ↑</button>
-      <div class="hx-busca">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input type="text" id="busca" placeholder="Nome, marca ou código" oninput="render()">
+      <div class="campo-busca hx-busca">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" enterkeyhint="search" autocomplete="off" id="busca" placeholder="Nome, marca ou código" oninput="render()">
+        <button type="button" class="busca-x" aria-label="Limpar busca" title="Limpar">×</button>
       </div>
     </div>
     <div class="inv-aviso" id="esInventario" hidden></div>
@@ -146,9 +149,10 @@
       <button class="ativo" role="tab" aria-selected="true">Serviços</button>
     </div>
     <div class="hx-filtros">
-      <div class="hx-busca">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input type="text" id="svBusca" placeholder="Nome do serviço" oninput="renderServicos()">
+      <div class="campo-busca hx-busca">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" enterkeyhint="search" autocomplete="off" id="svBusca" placeholder="Nome do serviço" oninput="renderServicos()">
+        <button type="button" class="busca-x" aria-label="Limpar busca" title="Limpar">×</button>
       </div>
     </div>
     <p class="dica es-dica">Toque num serviço para editar. Serviços não têm estoque: podem ser vendidos sem limite.</p>
@@ -179,6 +183,7 @@
         </div>
       </div>
       <button class="hx-seta" onclick="periodoPasso(1)" title="Próximo período" aria-label="Próximo período">›</button>
+      <button class="hx-excel" id="hxExportar" onclick="exportarExcel()" title="Baixar as movimentações desta tela (período e filtros) em Excel"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Excel</button>
       <button class="hx-olho" data-tela="historico" onclick="olhoAlternar('historico')" title="Esconder os valores" aria-label="Esconder ou mostrar os valores em reais" aria-pressed="false">
         <svg class="olho-aberto" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
         <svg class="olho-fechado" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.9 9.9 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
@@ -187,25 +192,13 @@
 
     <!-- Filtros discretos -->
     <div class="hx-filtros">
-      <label class="hx-chip"><select id="fhTipo" onchange="renderHistorico()">
-        <option value="">Tipo</option>
-        <option value="venda">Venda</option>
-        <option value="aquisicao">Aquisição</option>
-        <option value="inicial">Inventário</option>
-        <option value="areceber">A receber</option>
-        <option value="outras">Outras saídas</option>
-      </select></label>
-      <label class="hx-chip"><select id="fhCategoria" onchange="renderHistorico()"></select></label>
-      <label class="hx-chip"><select id="fhPagamento" onchange="renderHistorico()" title="Forma de pagamento">
-        <option value="">Pagamento</option>
-        <option value="especie">Espécie</option>
-        <option value="pix">Pix</option>
-        <option value="debito">Cartão de débito</option>
-        <option value="credito">Cartão de crédito</option>
-        <option value="areceber">A receber</option>
-        <option value="outros">Outros</option>
-        <option value="-">Não informada</option>
-      </select></label>
+      <!-- 2.24.0: Tipo, Categoria e Pagamento com várias opções marcadas (caixinhas) -->
+      <div class="hx-chip-wrap"><button class="hx-chip hx-chip-btn hx-multi-btn" id="hxTipoBtn" onclick="hxMultiAbrir('tipo',event)">Tipo</button>
+        <div class="hx-pop hx-pop-multi" id="hxPop_tipo" onclick="event.stopPropagation()"></div></div>
+      <div class="hx-chip-wrap"><button class="hx-chip hx-chip-btn hx-multi-btn" id="hxCatBtn" onclick="hxMultiAbrir('cat',event)">Categoria</button>
+        <div class="hx-pop hx-pop-multi" id="hxPop_cat" onclick="event.stopPropagation()"></div></div>
+      <div class="hx-chip-wrap"><button class="hx-chip hx-chip-btn hx-multi-btn" id="hxPagBtn" onclick="hxMultiAbrir('pag',event)" title="Forma de pagamento">Pagamento</button>
+        <div class="hx-pop hx-pop-multi" id="hxPop_pag" onclick="event.stopPropagation()"></div></div>
       <div class="hx-chip-wrap">
         <button class="hx-chip hx-chip-btn" id="hxValorBtn" onclick="alternarPop('hxPopValor',event)">Valor</button>
         <div class="hx-pop hx-pop-valor" id="hxPopValor" onclick="event.stopPropagation()">
@@ -225,10 +218,10 @@
         <option value="valor">Valor</option>
       </select></label>
       <button class="hx-chip hx-chip-btn" id="histDir" onclick="histAlternarDir()" title="Inverter a ordem">Mais recentes ↓</button>
-      <button class="hx-chip hx-chip-btn" id="hxExportar" onclick="exportarExcel()" title="Baixar as movimentações desta tela (período e filtros) em Excel">⤓ Excel</button>
-      <div class="hx-busca">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input type="text" id="fhProduto" placeholder="Produto ou marca" oninput="renderHistorico()">
+      <div class="campo-busca hx-busca">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" enterkeyhint="search" autocomplete="off" id="fhProduto" placeholder="Produto ou marca" oninput="renderHistorico()">
+        <button type="button" class="busca-x" aria-label="Limpar busca" title="Limpar">×</button>
       </div>
     </div>
 
@@ -330,6 +323,11 @@
       <small>Desconto automático no PDV, na loja toda ou em categorias, dentro do período escolhido. Se duas promoções valem para o mesmo produto, vale a de maior desconto. Ligar uma promoção pede senha.</small></div>
     <ul class="pm-lista" id="cfgPromoLista"></ul>
     <div class="cfg-acoes"><button class="btn btn-escuro" onclick="abrirPromocao()">+ Nova promoção</button></div>
+  </div>
+  <div class="cfg-bloco so-gerente">
+    <div class="cfg-cab"><h3>Fornecedores</h3>
+      <small>Quanto foi comprado de cada fornecedor e quanto de lucro as vendas desses produtos já trouxeram. O lucro segue o lote: cada unidade vendida conta para o fornecedor da compra de onde ela saiu (as mais antigas saem primeiro). Toque num fornecedor para ver os detalhes.</small></div>
+    <ul class="pm-lista fn-lista" id="cfgFornecedores"></ul>
   </div>
   <div class="cfg-bloco so-gerente">
     <div class="cfg-cab"><h3>Inventário</h3>
@@ -680,8 +678,8 @@
         </div>
         <div id="cbFixo">
           <label class="pdv-fin-rot">Itens do combo</label>
-          <div class="cb-busca">
-            <input type="text" id="cbBusca" placeholder="Buscar produto ou serviço para incluir" autocomplete="off" oninput="comboBuscar()" onblur="setTimeout(()=>{document.getElementById('cbSugestoes').innerHTML=''},150)">
+          <div class="campo-busca cb-busca">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" enterkeyhint="search" id="cbBusca" placeholder="Buscar produto ou serviço para incluir" autocomplete="off" oninput="comboBuscar()" onblur="setTimeout(()=>{document.getElementById('cbSugestoes').innerHTML=''},150)"><button type="button" class="busca-x" aria-label="Limpar busca" title="Limpar">×</button>
             <div class="cb-sugestoes" id="cbSugestoes"></div>
           </div>
           <ul class="cb-itens" id="cbItens"></ul>
@@ -728,8 +726,8 @@
         <div class="campo" style="flex:.6"><label>Valor total (R$)</label><input type="number" id="mcValor" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="montarComboResumo()"></div>
       </div>
       <label class="pdv-fin-rot">Itens do combo</label>
-      <div class="cb-busca">
-        <input type="text" id="mcBusca" placeholder="Buscar produto ou serviço para incluir" autocomplete="off" oninput="montarComboBuscar()" onfocus="montarComboBuscar()" onblur="setTimeout(()=>{document.getElementById('mcSugestoes').innerHTML=''},150)">
+      <div class="campo-busca cb-busca">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" enterkeyhint="search" id="mcBusca" placeholder="Buscar produto ou serviço para incluir" autocomplete="off" oninput="montarComboBuscar()" onfocus="montarComboBuscar()" onblur="setTimeout(()=>{document.getElementById('mcSugestoes').innerHTML=''},150)"><button type="button" class="busca-x" aria-label="Limpar busca" title="Limpar">×</button>
         <div class="cb-sugestoes" id="mcSugestoes"></div>
       </div>
       <div class="mc-avulsos">
@@ -773,8 +771,8 @@
       <div class="linha-campos"><div class="campo"><label>Data da venda</label><input type="date" id="evData"></div><div class="campo"><label>Hora</label><input type="time" id="evHora"></div></div>
       <div class="ev-cab"><span>Item</span><span class="c">Qtd</span><span class="r">Unit. (R$)</span><span class="r">Total</span><span></span></div>
       <div class="ev-lista" id="evLista"></div>
-      <div class="cb-busca" style="margin-top:12px">
-        <input type="text" id="evBusca" placeholder="+ Acrescentar produto ou serviço" autocomplete="off" oninput="evBuscar()" onblur="setTimeout(()=>{document.getElementById('evSugestoes').innerHTML=''},150)">
+      <div class="campo-busca cb-busca" style="margin-top:12px">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" enterkeyhint="search" id="evBusca" placeholder="+ Acrescentar produto ou serviço" autocomplete="off" oninput="evBuscar()" onblur="setTimeout(()=>{document.getElementById('evSugestoes').innerHTML=''},150)"><button type="button" class="busca-x" aria-label="Limpar busca" title="Limpar">×</button>
         <div class="cb-sugestoes" id="evSugestoes"></div>
       </div>
       <label class="pdv-fin-rot" style="margin-top:16px">Forma de pagamento</label>
@@ -865,15 +863,36 @@
 </div>
 
 <!-- ===== Modal: finalizar venda (PDV) ===== -->
+<!-- ===== Modal: crédito de um item devolvido (troca, 2.24.0) ===== -->
+<div class="overlay" id="modalCredito">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-cabecalho">
+      <h2>Valor do crédito</h2>
+      <button class="fechar" onclick="fecharModal('modalCredito')">&times;</button>
+    </div>
+    <div class="modal-corpo">
+      <div class="dvc-produto" id="dvcProduto"></div>
+      <div class="campo"><label>Crédito por unidade (R$)</label>
+        <input type="number" id="dvcValor" min="0" step="0.01" inputmode="decimal" placeholder="0,00" onkeydown="if(event.key==='Enter'){event.preventDefault();pdvDevCreditoSalvar();}"></div>
+      <p class="dica">Comece pelo preço atual. Se o cliente pagou outro valor (promoção, desconto), ajuste aqui. No modo Caixa, mudar o valor pede a senha do gerente.</p>
+      <div class="rodape-modal">
+        <button class="btn btn-claro" onclick="fecharModal('modalCredito')">Cancelar</button>
+        <button class="btn btn-amarelo" onclick="pdvDevCreditoSalvar()">Aplicar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="modalFinalizar">
   <div class="modal" style="max-width:480px">
     <div class="modal-cabecalho">
-      <h2>Finalizar venda</h2>
+      <h2 id="finTitulo">Finalizar venda</h2>
       <button class="fechar" onclick="fecharModal('modalFinalizar')">&times;</button>
     </div>
     <div class="modal-corpo">
       <div class="pdv-fin-resumo" id="finResumo"></div>
-      <label class="pdv-fin-rot">Forma de pagamento</label>
+      <div class="pdv-fin-zero" id="finSemPagar" hidden>O crédito cobre exatamente a compra nova: não há nada a pagar nem troco.</div>
+      <label class="pdv-fin-rot" id="finPagRot">Forma de pagamento</label>
       <div class="pdv-pags" id="finPags"></div>
       <!-- Pagar com duas formas: valor da 1ª forma; a 2ª fica com o restante -->
       <div class="pdv-dividir" id="finDividir" hidden>

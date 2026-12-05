@@ -219,7 +219,6 @@ main{
   display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 1px 3px rgba(0,0,0,.2);
 }
 .lc-remover:hover{filter:brightness(1.1)}
-.lc-novo-btn{width:38px;height:38px;padding:0;font-size:20px;line-height:1;flex-shrink:0}
 .lc-icone-btn{width:38px;height:38px;padding:0;flex-shrink:0}
 .lc-icone-btn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
 .lc-resultados{z-index:30 !important}
@@ -2008,3 +2007,159 @@ input.pag-outro{width:100%;padding:10px 12px;border:1px solid var(--borda);borde
 .pdv-acoes-par kbd{display:none}   /* F8 continua funcionando; no par não cabe */
 .pdv-acoes-par .pdv-btn{font-size:15px}
 .pdv-acoes-par .pdv-btn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+
+/* =========================================================
+   2.24.0
+   ========================================================= */
+/* Miniaturas no Estoque e em Serviços (sem foto: tracejado) */
+.nome.com-foto{display:flex;align-items:center;gap:12px;min-width:0}
+.nome.com-foto .nome-txt{min-width:0}
+.mini-foto{width:40px;height:40px;flex:0 0 40px;border-radius:8px;overflow:hidden;background:#fff;border:1px solid var(--borda);display:block}
+.mini-foto img{width:100%;height:100%;object-fit:cover;display:block}
+.mini-foto.vazia{background:transparent;border:1.5px dashed var(--borda-forte);opacity:.7}
+@media(max-width:620px){ .mini-foto{width:34px;height:34px;flex-basis:34px} .nome.com-foto{gap:10px} }
+
+/* Campo de busca padrão: lupa + texto + × (Estoque, Serviços, Histórico, combos, kit, compra em lote, editar venda) */
+.campo-busca{position:relative;display:flex;align-items:center;gap:8px;height:46px;padding:0 5px 0 14px;
+  background:#fff;border:1px solid var(--borda-forte);border-radius:12px}
+.campo-busca:focus-within{border-color:var(--texto);box-shadow:0 0 0 3px var(--amarelo-claro)}
+.campo-busca>svg{width:19px;height:19px;stroke:var(--texto-sec);fill:none;stroke-width:2;stroke-linecap:round;flex-shrink:0}
+.campo-busca input,.cb-busca.campo-busca input{flex:1;min-width:0;width:auto;height:100%;border:none;outline:none;background:transparent;
+  font-size:16px;padding:0;border-radius:0;box-shadow:none}
+.campo-busca input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+.busca-x{display:none;flex:0 0 36px;width:36px;height:36px;border:none;border-radius:50%;background:#EFEDE6;color:var(--texto);
+  font-size:22px;line-height:1;padding:0;align-items:center;justify-content:center}
+.busca-x:hover{background:#E2DFD5}
+.campo-busca input:not(:placeholder-shown) ~ .busca-x{display:flex}
+/* nas barras de filtro: pílula, larga */
+.hx-filtros .campo-busca.hx-busca{height:46px;border-radius:999px;min-width:300px;flex:1 1 300px;max-width:460px;margin-left:auto;padding-left:16px}
+.hx-filtros .campo-busca.hx-busca input{font-size:16px}
+@media(max-width:900px){ .hx-filtros .campo-busca.hx-busca{min-width:0;max-width:none;flex:1 1 100%;margin-left:0} }
+
+/* Compra em lote (2.24.0): produto novo com o visual do modal Novo produto */
+.lc-produto{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.lc-produto .campo-busca{flex:1;min-width:0}
+.lc-produto .cod-btn{min-height:46px}
+.lc-resultados{position:absolute;top:100%;left:0;right:0;margin-top:4px;background:#fff;border:1px solid var(--borda-forte);
+  box-shadow:0 6px 22px rgba(26,26,23,.18);max-height:260px;overflow-y:auto;z-index:30}
+.lc-res-item{padding:10px 14px;cursor:pointer;font-size:15px;border-bottom:1px solid var(--borda)}
+.lc-res-item:last-child{border-bottom:none}
+.lc-res-item:hover{background:var(--amarelo-claro)}
+.lc-res-item small{display:block;font-size:14px;color:var(--texto-sec)}
+.lc-res-marca{color:var(--texto-sec)}
+.lc-res-novo{color:var(--verde);font-weight:600}
+.lc-selecionado{margin:-2px 0 8px;font-size:14px;color:var(--texto-sec)}
+.lc-novo{margin:4px 0 12px;padding:14px;background:#FAF8F2;border:1px dashed var(--borda-forte);border-radius:12px}
+.lc-novo-tit{font-family:var(--display);font-weight:700;font-size:16px;margin-bottom:10px}
+.lc-novo .campo:last-child,.lc-novo .linha-campos:last-child .campo{margin-bottom:0}
+.lc-qtd-custo .campo{margin-bottom:0}
+
+/* Histórico: filtros com caixinhas (Tipo, Categoria, Pagamento) */
+.hx-multi-btn{padding-right:26px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2374726A' stroke-width='2.4'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 9px center;background-size:12px}
+.hx-chip.hx-multi-btn.ativo{background-color:#fff;font-weight:600}
+.hx-pop-multi{left:0;min-width:220px;padding:8px 8px 10px}
+.hx-multi-lista{display:flex;flex-direction:column;max-height:min(340px,55vh);overflow-y:auto;margin-bottom:8px}
+.hx-multi-op{display:flex;align-items:center;gap:10px;padding:8px 8px;border-radius:8px;font-size:15px;cursor:pointer;white-space:nowrap}
+.hx-multi-op:hover{background:var(--amarelo-claro)}
+.hx-multi-op input{width:18px;height:18px;margin:0;accent-color:var(--preto);flex-shrink:0}
+.hx-pop-multi .btn-mini{width:100%}
+.hx-pop-multi .btn-mini:disabled{opacity:.45;cursor:default}
+/* Excel ao lado do olho */
+.hx-excel{position:absolute;right:48px;top:50%;transform:translateY(-50%);height:36px;display:flex;align-items:center;gap:6px;
+  padding:0 12px;border:none;border-radius:999px;background:transparent;color:var(--texto-sec);font-size:14px;font-weight:600}
+.hx-excel:hover{background:rgba(26,26,23,.07);color:var(--texto)}
+.hx-excel svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:620px){
+  #viewHistorico .hx-periodo{justify-content:flex-start;padding-right:136px;gap:2px}
+  .hx-excel{padding:0 10px}
+  #viewHistorico .hx-periodo-rotulo{min-width:0;white-space:nowrap;font-size:16px;padding:6px 6px}
+  .hx-pop-multi{min-width:200px}
+}
+
+/* Inventário: "Já cadastrados no Estoque" vem do próprio Estoque (toque abre o Painel do Produto) */
+.inv-feita .inv-cel{min-height:42px;display:flex;flex-direction:column;justify-content:center;padding:6px 10px;background:#F3F1EA;font-size:15px;min-width:0}
+.inv-feita .inv-nome-cel small{font-size:14px;color:var(--texto-sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inv-feita .inv-qtd-cel,.inv-feita .inv-preco-cel{font-variant-numeric:tabular-nums}
+.inv-feita[onclick]{cursor:pointer}
+.inv-feita[onclick]:hover .inv-cel{background:var(--amarelo-claro)}
+.inv-abrir{font-size:22px;color:var(--texto-sec);text-align:center}
+@media(max-width:620px){ .inv-feita .inv-nome-cel{grid-column:1 / -1} }
+
+/* Ajustes da Loja → Fornecedores */
+.fn-item{cursor:pointer}
+.fn-item:hover{background:#FBFAF6}
+.fn-num{display:flex;flex-direction:column;align-items:flex-end;min-width:96px;font-variant-numeric:tabular-nums}
+.fn-num small{font-size:14px;color:var(--texto-sec)}
+.fn-num b{font-size:16px}
+.fn-num .pos,.fn-tiles .pos{color:var(--verde)}
+.fn-num .neg,.fn-tiles .neg,.fn-tr .neg{color:var(--vermelho)}
+.fn-sem{font-weight:600;color:var(--texto-sec)}
+.fn-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.fn-tiles>div{background:#F6F4EE;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.fn-tiles small{font-size:14px;color:var(--texto-sec)}
+.fn-tiles b{font-family:var(--display);font-size:18px;font-variant-numeric:tabular-nums}
+.fn-sub{font-family:var(--display);font-weight:700;font-size:16px;margin:6px 0 8px}
+.fn-tab{border:1px solid var(--borda);margin-bottom:16px}
+.fn-tr{display:grid;grid-template-columns:minmax(0,1fr) 90px 110px 110px;gap:10px;padding:8px 12px;border-top:1px solid var(--borda);font-size:15px;align-items:center;font-variant-numeric:tabular-nums}
+.fn-tr.fn-tr2{grid-template-columns:minmax(0,1fr) 90px 110px}
+.fn-tr:first-child{border-top:none}
+.fn-tr>span:not(:first-child){text-align:right}
+.fn-tr small{display:block;font-size:14px;color:var(--texto-sec);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fn-th{background:var(--preto);color:#fff;font-size:14px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+@media(max-width:620px){
+  .fn-item{flex-wrap:wrap}
+  .fn-item .pm-info{flex-basis:100%}
+  .fn-num{align-items:flex-start;min-width:0;flex:1}
+  .fn-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fn-tr{grid-template-columns:minmax(0,1fr) 64px 92px;font-size:14px}
+  .fn-tr>span:nth-child(3){display:none}
+  .fn-tr.fn-tr2>span:nth-child(3){display:block}
+  .fn-tr.fn-tr2{grid-template-columns:minmax(0,1fr) 64px 92px}
+}
+
+/* ===== PDV: caixa livre com três botões grandes abaixo do campo de leitura (2.24.0) ===== */
+.pdv-inicio{grid-area:inicio;display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:12px}
+.pdv-inicio:empty,.pdv.ativa .pdv-inicio{display:none}
+.pdv:not(.ativa){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;grid-template-areas:"visor" "leitor" "inicio"}
+.pdv:not(.ativa) .pdv-lado{display:none}
+.pdv-ini{display:flex;align-items:center;gap:14px;min-height:84px;padding:14px 18px;text-align:left;
+  background:var(--card);border:1px solid var(--borda-forte);border-radius:var(--raio);color:var(--texto);font-family:var(--corpo)}
+.pdv-ini:hover{border-color:var(--preto);background:#FFFDF6}
+.pdv-ini svg{width:30px;height:30px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pdv-ini span{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.pdv-ini b{font-family:var(--display);font-size:clamp(18px,1.5vw,22px);font-weight:700}
+.pdv-ini small{font-size:14px;color:var(--texto-sec)}
+.pdv-ini kbd{flex-shrink:0}
+.pdv-ini.primario{background:var(--amarelo);border:2px solid var(--preto)}
+.pdv-ini.primario small{color:rgba(26,26,23,.75)}
+.pdv-ini.primario:hover{filter:brightness(1.04);background:var(--amarelo)}
+@media(max-width:900px){
+  .pdv-inicio{order:5;grid-template-columns:minmax(0,1fr)}
+  .pdv-ini{min-height:68px}
+  .pdv-ini kbd{display:none}
+}
+
+/* Troca: itens devolvidos (crédito) na tabela, no visor e nos totais */
+.pdv-dev-tag{font-style:normal;font-size:14px;font-weight:700;background:var(--vermelho-claro);color:var(--vermelho);padding:1px 8px;border-radius:999px;margin-left:8px;white-space:nowrap}
+.pdv-item.pdv-dev-cab{background:#F6F4EE;font-weight:700}
+.pdv-item.pdv-dev-cab .pdv-item-total{color:var(--vermelho)}
+.pdv-item.pdv-nova-cab .pdv-item-total{color:var(--texto)}
+.pdv-item-dev .pdv-dev-val{color:var(--vermelho)}
+.pdv-tl.total.troco b{color:var(--vermelho)}
+.pdv-tl small{font-size:14px;color:var(--texto-sec);font-weight:400}
+.pdv-visor-in.devolucao .pdv-selo{background:var(--vermelho);color:#fff}
+.pdv-visor-in.devolucao .pdv-marca{color:var(--vermelho)}
+.pdv-fin-total.troco b{color:var(--vermelho)}
+.pdv-fin-zero{margin:4px 0 12px;padding:10px 12px;border-radius:12px;background:#E5F2E6;color:var(--verde);font-weight:600;font-size:15px}
+.pdv-fin-zero[hidden]{display:none}
+.pdv-btn:disabled{opacity:.5;cursor:default}
+.dvc-produto{display:flex;flex-direction:column;gap:2px;margin-bottom:14px;font-size:16px}
+.dvc-produto span{color:var(--texto-sec)}
+.dvc-produto small{font-size:14px;color:var(--texto-sec)}
+/* Histórico: selo Devolução/Troca */
+.hx-tag.dev{background:#F3E8FD;color:#6B2FA3}
+.hx-valor.dev{color:#6B2FA3}
+.hx-valor .hx-credito{display:block;font-size:14px;color:var(--texto-sec);font-weight:400;white-space:nowrap}
+.pdv-preco-rot{font-size:16px;color:var(--texto-sec);text-align:right}

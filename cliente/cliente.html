@@ -148,6 +148,8 @@ main{flex:1;min-height:0;display:flex;padding:3vh 3vw;gap:2.4vw}
 .cl-tl span{color:var(--texto-sec)}
 .cl-tl b{font-weight:600}
 .cl-tl.desc b{color:var(--verde)}
+.cl-dev .cl-item-t,.cl-dev-cab .cl-item-t{color:#B3261E}
+.cl-tag-dev{font-style:normal;font-size:.7em;font-weight:700;background:#FDECEA;color:#B3261E;padding:.1em .6em;border-radius:999px;margin-left:.6em;vertical-align:middle}
 .cl-tl.total{margin-top:1vh;padding-top:1.2vh;border-top:1px solid var(--borda);flex-wrap:wrap}
 .cl-tl.total b{margin-left:auto}
 .cl-tl.total span{color:var(--texto);font-weight:600;font-size:clamp(20px,1.7vw,34px)}
@@ -243,7 +245,8 @@ function desenhar(d){
       <div class="cl-obrigado">
         <img src="../imagens/icones/mascote-cabeca.png" alt="" onerror="this.remove()">
         <h1>Obrigado pela <span>compra!</span></h1>
-        <p>Total pago: <b>${fmt(d.concluida.total)}</b> · ${esc(d.concluida.pagamento)}</p>
+        ${d.concluida.troca ? (d.concluida.troco>0 ? `<p>Troco: <b>${fmt(d.concluida.troco)}</b> · ${esc(d.concluida.pagamento)}</p>` : `<p>Crédito usado: <b>${fmt(d.concluida.credito)}</b>${d.concluida.total>0 ? ` · Total pago: <b>${fmt(d.concluida.total)}</b>` : ''}</p>`)
+          : `<p>Total pago: <b>${fmt(d.concluida.total)}</b> · ${esc(d.concluida.pagamento)}</p>`}
         <p>Volte sempre!</p>
       </div>
       ${blocoInsta('Siga a gente no Instagram')}
@@ -251,17 +254,20 @@ function desenhar(d){
     if(faseAnterior!=='concluida') festejar();
   } else if(d.fase==='venda'){
     const itens = d.ordem==='pronta' ? d.itens.slice() : d.itens.slice().reverse(), max = 9;   // 2.20.0: o caixa já manda na ordem da tela
+    const dv = d.devolucao;   // 2.24.0: troca
+    const devHtml = !dv ? '' : `<div class="cl-item cl-dev-cab"><div class="cl-item-nome">Devolução <em class="cl-tag-dev">Crédito</em></div><div class="cl-item-q"></div><div class="cl-item-t">−${fmt(dv.credito)}</div></div>`
+      + dv.itens.map(i=>`<div class="cl-item cl-sub cl-dev"><div class="cl-item-nome">${esc(i.nome)}</div><div class="cl-item-q">${i.qtd} × ${fmt(i.unit)}</div><div class="cl-item-t">−${fmt(i.total)}</div></div>`).join('');
     el.innerHTML = `<div class="cl-venda">
       ${d.produto ? blocoProduto(d.produto) : ''}
       <div class="cl-cartao cl-itens">
         <div class="cl-itens-cab"><span>Produto</span><span>Qtd</span><span>Total</span></div>
-        <div class="cl-itens-lista">${itens.length ? itens.slice(0,max).map(i=> i.combo ? `
+        <div class="cl-itens-lista">${dv && dv.emDevolucao ? devHtml : ''}${itens.length ? itens.slice(0,max).map(i=> i.combo ? `
           <div class="cl-item cl-combo"><div class="cl-item-nome">${esc(i.nome)}<em class="cl-tag-combo">${i.kit?'Kit':'Combo'}</em></div>
-            <div class="cl-item-q"></div><div class="cl-item-t">${fmt(i.total)}${i.ajuste ? `<small>${i.ajuste<0?'−':'+'}${fmt(Math.abs(i.ajuste))} no ${i.kit?'kit':'combo'}</small>` : ''}</div></div>` : `
+            <div class="cl-item-q"></div><div class="cl-item-t">${fmt(i.total)}${i.ajuste<0 ? `<small>−${fmt(Math.abs(i.ajuste))} no ${i.kit?'kit':'combo'}</small>` : ''}</div></div>` : `
           <div class="cl-item${i.sub?' cl-sub':''}"><div class="cl-item-nome">${esc(i.nome)}${i.promo?'<em>Promoção</em>':''}</div>
-            <div class="cl-item-q">${i.qtd} × ${fmt(i.unit)}</div><div class="cl-item-t">${fmt(i.total)}</div></div>`).join('')
+            <div class="cl-item-q">${i.semPreco ? i.qtd+' un.' : i.qtd+' × '+fmt(i.unit)}</div><div class="cl-item-t">${i.semPreco ? '' : fmt(i.total)}</div></div>`).join('')
             + (itens.length>max ? `<div class="cl-mais">+ ${itens.length-max} item(ns) anterior(es)</div>` : '')
-          : '<div class="cl-mais" style="padding:3vh 1.6vw">Os produtos aparecem aqui conforme são registrados.</div>'}</div>
+          : (dv ? '' : '<div class="cl-mais" style="padding:3vh 1.6vw">Os produtos aparecem aqui conforme são registrados.</div>')}${dv && !dv.emDevolucao ? devHtml : ''}</div>
       </div>
     </div>
     <div class="cl-lado">
@@ -269,7 +275,10 @@ function desenhar(d){
         <div class="cl-tl"><span>Itens</span><b>${d.unidades} un.</b></div>
         <div class="cl-tl"><span>Subtotal</span><b>${fmt(d.subtotal)}</b></div>
         ${d.descontos>0 ? `<div class="cl-tl desc"><span>Descontos</span><b>−${fmt(d.descontos)}</b></div>` : ''}
-        <div class="cl-tl total"><span>Total</span><b>${fmt(d.total)}</b></div>
+        ${dv ? `<div class="cl-tl"><span>Total da compra</span><b>${fmt(d.total)}</b></div>
+        <div class="cl-tl desc"><span>Crédito da devolução</span><b>−${fmt(dv.credito)}</b></div>
+        <div class="cl-tl total"><span>${dv.troco>0 ? 'Troco' : 'A pagar'}</span><b>${fmt(dv.troco>0 ? dv.troco : dv.aPagar)}</b></div>`
+        : `<div class="cl-tl total"><span>Total</span><b>${fmt(d.total)}</b></div>`}
         ${d.descontos>0 ? `<div class="cl-economia">Você economizou ${fmt(d.descontos)}!</div>` : ''}
       </div>
       ${blocoInsta('Siga no Instagram')}
