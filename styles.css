@@ -2163,3 +2163,102 @@ input.pag-outro{width:100%;padding:10px 12px;border:1px solid var(--borda);borde
 .hx-valor.dev{color:#6B2FA3}
 .hx-valor .hx-credito{display:block;font-size:14px;color:var(--texto-sec);font-weight:400;white-space:nowrap}
 .pdv-preco-rot{font-size:16px;color:var(--texto-sec);text-align:right}
+/* =========================================================
+   2.25.0
+   ========================================================= */
+/* Estoque: busca numa linha própria; filtros de categoria (caixinhas) e faixas */
+.es-busca-linha{margin-bottom:8px}
+.es-busca-linha .campo-busca{border-radius:999px;padding-left:16px}
+.hx-multi-op small{color:var(--texto-sec);font-size:14px}
+/* Estoque: todas as linhas com a mesma altura mínima (a de um produto com marca, nome e modelo) */
+#conteudo .linha{min-height:92px}
+/* Sino: foto do produto no PC (sem foto: quadradinho tracejado, para alinhar) */
+.ini-foto{flex-shrink:0}
+.ini-foto .mini-foto{width:44px;height:44px;flex-basis:44px}
+.ini-item .val .badge-baixo{margin-left:0}
+/* Painel do produto → Dados: foto grande à esquerda no PC, com o link logo abaixo */
+.dp-grade{display:flex;flex-direction:column}
+.dp-foto-col{order:2}
+@media(min-width:901px){
+  #modalMov .modal.pp-largo{max-width:900px}
+  .dp-grade{display:grid;grid-template-columns:260px minmax(0,1fr);gap:24px;align-items:start}
+  .dp-foto-col{order:0}
+  .dp-campos{order:1}
+}
+.dp-foto{aspect-ratio:1/1;width:100%;border:1px solid var(--borda);border-radius:14px;overflow:hidden;background:#fff;display:grid;place-items:center;margin-bottom:12px}
+.dp-foto img{width:100%;height:100%;object-fit:contain;display:block}
+.dp-foto span{display:none;font-size:14px;color:var(--texto-sec);text-align:center;padding:12px}
+.dp-foto.vazia{background:transparent;border:2px dashed var(--borda-forte)}
+.dp-foto.vazia span{display:block}
+.dp-foto.erro span{color:var(--vermelho)}
+/* PDV no celular: a lista da busca abre PARA BAIXO e o campo sobe para o alto da tela (2.25.0) */
+@media(max-width:900px){
+  .pdv-resultados,.pdv.ativa .pdv-resultados{top:calc(100% + 6px);bottom:auto;max-height:min(60vh,420px)}
+  .pdv-leitor{scroll-margin-top:96px}
+}
+/* PDV caixa livre: botão sozinho (Caixa, Administrador) fica com o conteúdo centralizado */
+.pdv-ini:only-child{justify-content:center}
+.pdv-ini:only-child span{flex:0 1 auto;text-align:left}
+.mc-salvar{margin:14px 0 4px}
+
+/* Devolução / troca em modal (2.25.0) */
+.dv-linhas{display:flex;flex-direction:column;gap:14px;margin:6px 0 12px;padding-top:6px}
+.dv-linha{position:relative;border:1px solid var(--borda);padding:12px;background:#fff}
+.dv-prod{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:10px;min-height:46px}
+.dv-prod span{display:flex;flex-direction:column;min-width:0}
+.dv-prod b{font-size:16px}
+.dv-prod small{font-size:14px;color:var(--texto-sec)}
+.dv-prod-busca{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.dv-prod-busca .campo-busca{flex:1;min-width:0;margin-bottom:0}
+.dv-prod-busca .cod-btn{min-height:46px}
+.dv-campos{display:grid;grid-template-columns:auto minmax(0,180px) minmax(0,1fr);gap:12px;align-items:end}
+.dv-campos .campo{margin-bottom:0}
+.dv-campos .pdv-qtd{height:44px}
+.dv-avaria{margin:0 0 10px;font-size:15px}
+@media(max-width:620px){ .dv-campos{grid-template-columns:auto minmax(0,1fr)} .dv-avaria{grid-column:1 / -1;margin:0} }
+.dv-total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:14px 0 6px;padding-top:12px;border-top:1px solid var(--borda)}
+.dv-total b{font-family:var(--display);font-size:24px}
+.dv-resumo-dev{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 12px;background:#F6F4EE;font-size:15px;margin-bottom:14px}
+.dv-resumo-dev b{white-space:nowrap}
+.dv-av{font-style:normal;font-size:14px;font-weight:700;color:var(--vermelho)}
+.dv-credito-grande{text-align:center;margin:8px 0 18px}
+.dv-credito-grande small{display:block;font-size:15px;color:var(--texto-sec)}
+.dv-credito-grande b{font-family:var(--display);font-size:40px;font-weight:800}
+.dv-escolha{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}
+@media(max-width:620px){ .dv-escolha{grid-template-columns:1fr} }
+.dv-itens{margin-top:10px}
+.dv-contas{margin-top:12px}
+.av-sug.esgotado{opacity:.5}
+/* Vale-Troca: em breve (cinza, sem ação; ao passar o mouse aparece "Em breve") */
+.pdv-pag.em-breve{opacity:.5;cursor:not-allowed;filter:grayscale(1)}
+.pdv-pag.em-breve .eb-breve{display:none}
+.pdv-pag.em-breve:hover .eb-nome{display:none}
+.pdv-pag.em-breve:hover .eb-breve{display:inline}
+.pdv-ini:only-child{position:relative}
+.pdv-ini:only-child kbd{position:absolute;right:18px;top:50%;transform:translateY(-50%)}
+/* Métricas: voltar do detalhe da venda para a lista completa */
+.ds-voltar{display:inline-flex;align-items:center;gap:6px;border:none;background:#EFEDE6;border-radius:999px;padding:8px 14px;font-size:15px;font-weight:600;margin:0 0 12px;cursor:pointer}
+.ds-voltar:hover{background:#E2DFD5}
+/* Métricas: Formas de pagamento (largo) + Descontos (pequeno) na mesma linha */
+.ds-grade.ds-grade-pd{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+@media(max-width:900px){ .ds-grade.ds-grade-pd{grid-template-columns:1fr} }
+.ds-desc-compacto{grid-template-columns:1fr !important;gap:10px}
+/* Métricas: Categorias × horário (mapa de calor de um tom só) */
+.ds-ch-rolar{overflow-x:auto;padding-bottom:4px}
+.ds-ch{display:grid;gap:2px;min-width:max-content;font-size:14px}
+.ds-ch-h{text-align:center;color:var(--texto-sec);font-size:14px;padding-bottom:4px}
+.ds-ch-cat{padding-right:10px;align-self:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
+.ds-ch-cel{display:grid;place-items:center;height:32px;border-radius:4px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--texto)}
+.ds-ch-cel.t0{background:#F1EFE9}
+.ds-ch-cel.t1{background:#D6E6F8}
+.ds-ch-cel.t2{background:#A9CBF0}
+.ds-ch-cel.t3{background:#6FA6E4;color:#fff}
+.ds-ch-cel.t4{background:#2a78d6;color:#fff}
+.ds-ch-cel.t5{background:#17508f;color:#fff}
+.ds-ch-cel[data-tip]{cursor:default}
+.ds-ch-leg{display:flex;align-items:center;gap:4px;margin-top:10px;font-size:14px;color:var(--texto-sec)}
+.ds-ch-leg i{width:22px;height:12px;border-radius:3px}
+.ds-ch-leg span:first-child{margin-right:4px}
+.ds-ch-leg span:last-child{margin-left:4px}
+.ds-ch-cat,.ds-ch>span:first-child{position:sticky;left:0;z-index:1;background:var(--card)}
+.ds-ch-cel{min-width:26px}
