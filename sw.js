@@ -9,6 +9,7 @@
    Para os botões que falam com o Worker sem abrir o app, o app guarda aqui (Cache Storage deste site,
    o mesmo lugar onde já ficam os dados dele) o endereço e a chave da sincronização deste aparelho. */
 const CACHE_SW = 'ce-sw';
+const ATRASO_MAXIMO = 10 * 60 * 1000;   // 2.25.0: aviso com mais de 10 min de atraso é ignorado
 const url = nome => new URL(nome, self.registration.scope).href;
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -40,6 +41,20 @@ self.addEventListener('push', e => {
   catch (err) { d = { corpo: e.data ? e.data.text() : '' }; }
   e.waitUntil((async () => {
     const janelas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    // 2.25.0: o app manda a hora do envio no fim da tag ("venda-xxx~hora"). Aviso que chega com mais de
+    // 10 minutos de atraso (aparelho estava desligado) não aparece: só os que acontecem com o aparelho ligado.
+    const m = /~([0-9a-z]+)$/.exec(d.tag || '');
+    if (m) {
+      d.tag = d.tag.slice(0, m.index);
+      const enviado = parseInt(m[1], 36);
+      if (enviado && Date.now() - enviado > ATRASO_MAXIMO) {
+        if (d.tipo !== 'curtida') janelas.forEach(j => j.postMessage({ tipo: 'push' }));
+        // o navegador exige uma notificação por aviso: mostra uma silenciosa e fecha na mesma hora
+        await self.registration.showNotification('China Engine', { tag: 'ce-atrasado', silent: true, body: '' });
+        (await self.registration.getNotifications({ tag: 'ce-atrasado' })).forEach(n => n.close());
+        return;
+      }
+    }
     if (d.tipo === 'curtida') {
       // curtida: o app aberto faz a animação; fechado, fica guardada para quando abrir
       janelas.forEach(j => j.postMessage({ tipo: 'curtida', nome: d.nome || '' }));

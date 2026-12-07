@@ -31,6 +31,7 @@ Expansão para outras lojas (anotado em 02/12/2026):
 - **Numeração das vendas**: cada venda com um número curto (ex.: 2612-014), para achar uma venda no Histórico, citar num recibo e ligar troca e fiado à venda original.
 - **Fiado (A receber) num fluxo só**: um "Receber" único no sino para dar baixa nas vendas pendentes, identificado pelo número da venda. Falta decidir com o gerente se o "A receber" conta no faturamento antes de ser pago.
 - **Manual do usuário em linguagem simples**: guia passo a passo das telas e tarefas do dia a dia (vender, trocar, registrar compra, fechar o caixa). Fica para quando as funções estiverem estáveis, para o manual não ficar desatualizado logo.
+- **Rever Combos e Kits**: o gerente gostou mais do jeito do *combo avulso* (nome, itens e valor total). Pode ser que o cadastro de Combos e Kits em Ajustes da Loja passe a funcionar assim.
 
 Próximas etapas do módulo financeiro (iniciado na 0.4.0 com o Faturamento MEI),
 integrando as movimentações de entrada e saída com a gestão financeira da loja:
@@ -41,6 +42,59 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 - Emissão/registro de recibo fiscal.
 - Registro de despesas da loja (aluguel, energia, internet, funcionários, compra de insumos etc.).
 - Apuração de lucro da operação (entender se o negócio dá lucro de fato).
+
+---
+
+## [2.25.0] - 2026-12-07
+
+### Adicionado
+
+- **Devolução / troca no Estoque** (botão ⊕, só no aparelho **Gerente**), numa janela própria, parecida com a Compra em lote:
+  - Data da troca, busca por nome ou código de barras (câmera no celular), "+ Adicionar item" e, em cada item, **"Produto avariado / defeito?"**.
+  - O crédito começa pelo preço atual e pode ser mudado.
+  - **Próximo** pergunta: **Trocar em outro produto** (a compra nova é feita ali mesmo e o crédito abate o total) ou **Finalizar troca**.
+  - "Finalizar troca" usa a mesma janela do "Finalizar venda". Sobrando crédito, o troco sai em **Espécie** ou **Pix**; **Vale-Troca** aparece em cinza ("Em breve").
+  - Produto com defeito volta como **Devolução** e sai na hora como **"Perda / avaria"**, no mesmo bloco do Histórico: o estoque fica igual e o custo aparece como perda.
+  - Uma venda em andamento no PDV não é afetada pela troca feita no Estoque.
+- **Montar combo avulso → "Deseja salvar esse combo nos Ajustes da Loja?"**: o combo salvo (com itens avulsos, se houver) pode ser vendido de novo pela busca do PDV.
+- **Sino:**
+  - Foto do produto no PC.
+  - Novo botão **Arquivar produto**: o produto sai do Estoque e dos alertas até ser desarquivado.
+- **Estoque:**
+  - Filtros por faixa ("entre n e n"): **Preço, Custo, Estoque e Movimentações**.
+  - Ordenar por **Custo**.
+- **Painel do Produto → Dados (PC):** foto grande à esquerda, com o link logo abaixo. A foto acompanha o link enquanto você digita.
+- **Código de barras de 13 dígitos** aparece no formato **0 000000 000000** (os de outro tamanho e os com letras ficam como estão). É gravado sem os espaços, e a busca acha com ou sem espaços.
+- **Métricas:**
+  - Novo cartão **Categorias × horário**: mapa de quando cada categoria vende mais.
+  - Na lista "Ver todas as vendas", o detalhe de uma venda tem **← Voltar para todas as vendas**.
+- **Histórico:** categoria **"Produto avulso"** no filtro.
+
+### Alterado
+
+- **PDV:**
+  - A **Devolução saiu do PDV** (botão, F6 e menu ☰).
+  - No caixa livre, **Iniciar venda** fica grande e centralizado (para Caixa e Administrador, é o único botão).
+  - "Montar combo" virou **"Montar combo avulso"**. Durante a venda, o botão ao lado de Desconto/acréscimo se chama "Combo avulso", para caber.
+  - No celular, a lista da busca abre **para baixo** e o campo sobe para o alto da tela.
+- **Sino:**
+  - Saiu o "Marcar como lido".
+  - **Dispensar** agora some com o alerta até o produto ser reposto e ficar baixo ou esgotar de novo (antes, se esgotasse de novo, continuava dispensado).
+  - "Me lembre em" continua igual.
+- **Esgotado:** no Estoque e no sino aparece só o selo "Esgotado", sem o número 0.
+- **Estoque:**
+  - Todas as linhas têm a mesma altura (com ou sem marca/modelo).
+  - Filtro **Categoria com caixinhas** (várias de uma vez).
+  - A busca ficou numa linha própria, acima dos filtros.
+- **Métricas:**
+  - **Descontos** virou um cartão pequeno à direita de **Formas de pagamento**.
+  - "Dias da semana" virou **"Desempenho por dia da semana"**.
+  - Nova ordem: Formas de pagamento, Descontos, Desempenho por dia da semana, Melhores datas, Produtos mais vendidos, Categorias mais vendidas, Horários de maior movimento, Categorias × horário.
+- **Avisos de venda (push):** o aparelho que estava desligado não recebe, ao ligar, os avisos atrasados (mais de 10 minutos). Para o serviço de push nem guardar esses avisos, mudar `'TTL': '43200'` para `'TTL': '600'` no Worker (ver instruções da versão).
+
+### Removido
+
+- Botão "Marcar como lido" dos alertas de estoque baixo.
 
 ---
 

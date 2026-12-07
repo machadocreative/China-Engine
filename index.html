@@ -111,22 +111,35 @@
       <button class="ativo" role="tab" aria-selected="true">Produtos</button>
       <button role="tab" onclick="mostrarView('servicos')">Serviços</button>
     </div>
-    <div class="hx-filtros">
-      <label class="hx-chip"><select id="filtroCategoria" onchange="render()" title="Categoria"><option value="">Categoria</option></select></label>
+    <!-- 2.25.0: busca numa linha própria (a barra de filtros ficou longa) -->
+    <div class="es-busca-linha">
+      <div class="campo-busca">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" enterkeyhint="search" autocomplete="off" id="busca" placeholder="Nome, marca ou código" oninput="render()">
+        <button type="button" class="busca-x" aria-label="Limpar busca" title="Limpar">×</button>
+      </div>
+    </div>
+    <div class="hx-filtros es-filtros">
+      <div class="hx-chip-wrap"><button class="hx-chip hx-chip-btn hx-multi-btn" id="esCatBtn" onclick="esCatAbrir(event)">Categoria</button>
+        <div class="hx-pop hx-pop-multi" id="esPopCat" onclick="event.stopPropagation()"></div></div>
+      <div class="hx-chip-wrap"><button class="hx-chip hx-chip-btn hx-multi-btn" id="esFx_precoBtn" onclick="esFaixaAbrir('preco',event)">Preço</button>
+        <div class="hx-pop hx-pop-valor" id="esFx_preco" onclick="event.stopPropagation()"></div></div>
+      <div class="hx-chip-wrap so-gerente"><button class="hx-chip hx-chip-btn hx-multi-btn" id="esFx_custoBtn" onclick="esFaixaAbrir('custo',event)">Custo</button>
+        <div class="hx-pop hx-pop-valor" id="esFx_custo" onclick="event.stopPropagation()"></div></div>
+      <div class="hx-chip-wrap"><button class="hx-chip hx-chip-btn hx-multi-btn" id="esFx_estoqueBtn" onclick="esFaixaAbrir('estoque',event)">Estoque</button>
+        <div class="hx-pop hx-pop-valor" id="esFx_estoque" onclick="event.stopPropagation()"></div></div>
+      <div class="hx-chip-wrap"><button class="hx-chip hx-chip-btn hx-multi-btn" id="esFx_movsBtn" onclick="esFaixaAbrir('movs',event)">Movimentações</button>
+        <div class="hx-pop hx-pop-valor" id="esFx_movs" onclick="event.stopPropagation()"></div></div>
       <label class="hx-chip"><select id="ordenarPor" onchange="render()" title="Ordenar por">
         <option value="nome">Ordenar: Nome</option>
         <option value="marca">Ordenar: Marca</option>
         <option value="categoria">Ordenar: Categoria</option>
         <option value="estoque">Ordenar: Quantidade</option>
         <option value="preco">Ordenar: Preço</option>
+        <option value="custo">Ordenar: Custo</option>
         <option value="movimentacao">Ordenar: Data de movimentação</option>
       </select></label>
       <button class="hx-chip hx-chip-btn" id="btnDir" onclick="alternarDirecao()" title="Inverter a ordem">Crescente ↑</button>
-      <div class="campo-busca hx-busca">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input type="search" enterkeyhint="search" autocomplete="off" id="busca" placeholder="Nome, marca ou código" oninput="render()">
-        <button type="button" class="busca-x" aria-label="Limpar busca" title="Limpar">×</button>
-      </div>
     </div>
     <div class="inv-aviso" id="esInventario" hidden></div>
     <p class="dica es-dica">Toque e segure um produto para abrir as ações rápidas. Produtos arquivados só aparecem na busca.</p>
@@ -462,9 +475,6 @@
     </div>
     <div class="modal-corpo">
       <p id="alSobre" style="color:var(--texto-sec);margin-bottom:14px"></p>
-      <div class="acoes-rapidas">
-        <button class="btn btn-escuro" onclick="alertaMarcar('lido')">Marcar como lido</button>
-      </div>
       <p class="al-rot">Me lembre em</p>
       <div class="al-dias">
         <button class="btn btn-claro" onclick="alertaMarcar('adiado',1)">1 dia</button>
@@ -475,8 +485,9 @@
       </div>
       <div class="acoes-rapidas" style="margin-top:14px">
         <button class="btn btn-claro" style="color:var(--vermelho)" onclick="alertaMarcar('dispensado')">Dispensar</button>
+        <button class="btn btn-claro nao-consulta" onclick="alertaArquivar()">Arquivar produto</button>
       </div>
-      <p class="dica" style="margin-top:12px">Lido: sai do contador do sininho e volta se o estoque zerar. Dispensar: some até o produto ser reposto (use quando não vai repor ou vai arquivar). Qualquer escolha é desfeita sozinha quando entra estoque.</p>
+      <p class="dica" style="margin-top:12px">Dispensar: o alerta some e só volta se o produto for reposto e ficar baixo ou esgotar de novo. Arquivar produto: tira o produto do Estoque e dos alertas até ser desarquivado. Entrada de estoque desfaz o "Me lembre em".</p>
     </div>
   </div>
 </div>
@@ -716,11 +727,11 @@
 <div class="overlay" id="modalMontarCombo">
   <div class="modal modal-rola" style="max-width:620px">
     <div class="modal-cabecalho">
-      <h2>Montar combo</h2>
+      <h2>Montar combo avulso</h2>
       <button class="fechar" onclick="fecharModal('modalMontarCombo')">&times;</button>
     </div>
     <div class="modal-corpo">
-      <p class="dica" style="margin:0 0 14px">Combo só desta venda, com o valor que o gerente decidir. Não fica salvo em Ajustes da Loja. O cliente vê o nome e o valor total, sem o preço de cada item.</p>
+      <p class="dica" style="margin:0 0 14px">Combo só desta venda, com o valor que o gerente decidir. O cliente vê o nome e o valor total, sem o preço de cada item. Para vender de novo depois, marque "salvar" no fim.</p>
       <div class="linha-campos">
         <div class="campo"><label>Nome do combo</label><input type="text" id="mcTitulo" maxlength="60" placeholder="Ex: Kit Playstation completo"></div>
         <div class="campo" style="flex:.6"><label>Valor total (R$)</label><input type="number" id="mcValor" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="montarComboResumo()"></div>
@@ -736,6 +747,7 @@
       </div>
       <ul class="cb-itens mc-itens" id="mcItens"></ul>
       <div class="mc-resumo" id="mcResumo"></div>
+      <label class="pi-check mc-salvar"><input type="checkbox" id="mcSalvar"> Deseja salvar esse combo nos Ajustes da Loja?</label>
       <div class="rodape-modal">
         <button class="btn btn-claro" onclick="fecharModal('modalMontarCombo')">Cancelar</button>
         <button class="btn btn-amarelo" onclick="montarComboConfirmar()">Colocar na venda</button>
@@ -879,6 +891,21 @@
         <button class="btn btn-claro" onclick="fecharModal('modalCredito')">Cancelar</button>
         <button class="btn btn-amarelo" onclick="pdvDevCreditoSalvar()">Aplicar</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Modal: devolução / troca (2.25.0; só aparelho Gerente, pelo ⊕ do Estoque) ===== -->
+<div class="overlay" id="modalDevolucao">
+  <div class="modal modal-rola" style="max-width:680px">
+    <div class="modal-cabecalho">
+      <h2 id="dvTitulo">Devolução / troca</h2>
+      <button class="fechar" onclick="fecharModal('modalDevolucao')">&times;</button>
+    </div>
+    <div class="modal-corpo">
+      <div class="campo" style="max-width:220px"><label>Data da troca</label><input type="date" id="dvData"></div>
+      <div id="dvCorpo"></div>
+      <div class="rodape-modal" id="dvRodape"></div>
     </div>
   </div>
 </div>
@@ -1302,6 +1329,8 @@
     <svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg></i></button>
   <button class="fab-opcao" data-fab="estoque" onclick="fecharFab();abrirCompra()"><span>Nova compra em lote</span><i>
     <svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 2-1.6L22 7H6"/></svg></i></button>
+  <button class="fab-opcao so-topo" data-fab="estoque" onclick="fecharFab();abrirDevolucao()"><span>Devolução / troca</span><i>
+    <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></i></button>
 </div>
 <button class="fab" id="fab" onclick="alternarFab()" title="Ações rápidas" aria-label="Ações rápidas">
   <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>

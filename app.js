@@ -1,7 +1,7 @@
 /* =========================================================
    CONFIGURAÇÃO
    ========================================================= */
-const VERSAO = '2.24.0';
+const VERSAO = '2.25.0';
 const CHAVE = 'chinatown_estoque_v1';
 
 /* Senha do gerente para alterar preço (na saída e na edição do produto).
@@ -161,15 +161,21 @@ function render(){
   inventarioAviso();
   if(viewAtual==='servicos') renderServicos();
   preencherFiltroCategorias();
-  ordenarPor = document.getElementById('ordenarPor').value;
+  // custo só aparece para quem vê custos (Gerente/Administrador)
+  const selOrd = document.getElementById('ordenarPor'), optCusto = selOrd.querySelector('option[value="custo"]');
+  if(optCusto){ optCusto.hidden = !acessoTotal(); optCusto.disabled = !acessoTotal(); if(!acessoTotal() && selOrd.value==='custo') selOrd.value = 'nome'; }
+  if(!acessoTotal()) delete esFaixas.custo;
+  ordenarPor = selOrd.value;
   const busca = document.getElementById('busca').value.toLowerCase().trim();
-  const cat = document.getElementById('filtroCategoria').value;
+  const cats = esCats;   // 2.25.0: várias categorias (caixinhas)
+  const digBusca = busca.replace(/\s/g,'');   // código de barras digitado com os espaços da máscara
 
   let lista = estado.produtos.filter(p=>{
-    const okCat = !cat || p.categoria===cat;
+    const okCat = !cats.size || cats.has(p.categoria);
     const alvo = `${p.nome} ${p.marca||''} ${p.codigo||''} ${p.codigoBarras||''}`.toLowerCase();
     if(p.arquivado && !busca) return false;   // arquivados só aparecem quando o usuário pesquisa
-    return okCat && (!busca || alvo.includes(busca));
+    if(!okCat || (busca && !alvo.includes(busca) && !(digBusca && (p.codigoBarras||'').includes(digBusca)))) return false;
+    return esFaixaOk(p);
   });
 
   lista.sort((a,b)=>{
@@ -177,6 +183,7 @@ function render(){
     switch(ordenarPor){
       case 'estoque': va=estoqueDe(a); vb=estoqueDe(b); break;
       case 'preco':   va=a.preco||0;   vb=b.preco||0;   break;
+      case 'custo':   va=custoMedioDe(a)||0; vb=custoMedioDe(b)||0; break;   // 2.25.0
       case 'marca':   va=(a.marca||'').toLowerCase(); vb=(b.marca||'').toLowerCase(); break;
       case 'categoria': va=(a.categoria||'').toLowerCase(); vb=(b.categoria||'').toLowerCase(); break;
       case 'movimentacao': va=ultimaMovDe(a); vb=ultimaMovDe(b); break;   // data (e hora) da última movimentação
@@ -190,7 +197,7 @@ function render(){
 
   const cont = document.getElementById('conteudo');
   // filtros que fogem do padrão ficam destacados (mesmo visual do Histórico)
-  document.getElementById('filtroCategoria').parentElement.classList.toggle('ativo', !!cat);
+  esFiltrosRotulos();
   document.getElementById('ordenarPor').parentElement.classList.toggle('ativo', ordenarPor!=='nome');
   document.getElementById('btnDir').classList.toggle('ativo', direcao!=='asc');
   document.getElementById('esCab').style.display = estado.produtos.length ? '' : 'none';
@@ -217,7 +224,7 @@ function render(){
         ${p.codigo?`<small class="codigo">${escapar(p.codigo)}</small>`:''}
       </div></div>
       <div class="col-cat"><span class="cat">${escapar(p.categoria)}</span></div>
-      <div class="num" style="color:${baixo?'var(--vermelho)':'inherit'}">${est}${baixo ? (est<=0 ? '<span class="badge-baixo">Esgotado</span>' : '<span class="badge-baixo"><span class="rot-l">estoque baixo</span><span class="rot-c">baixo</span></span>') : ''}</div>
+      <div class="num" style="color:${baixo?'var(--vermelho)':'inherit'}">${baixo && est<=0 ? '' : est}${baixo ? (est<=0 ? '<span class="badge-baixo">Esgotado</span>' : '<span class="badge-baixo"><span class="rot-l">estoque baixo</span><span class="rot-c">baixo</span></span>') : ''}</div>
       <div class="num">${(()=>{ const pr = !p.arquivado && promoDoProduto(p);   // em promoção: preço cheio riscado + preço com desconto
         return pr ? `<s class="es-preco-de">${fmtBRL(p.preco)}</s><span class="es-preco-promo">${fmtBRL(cent(p.preco-pr.descUnit))}</span>` : fmtBRL(p.preco||null); })()}</div>
     </div>`;
@@ -235,15 +242,74 @@ function render(){
   bindLinhas();
 }
 
-function preencherFiltroCategorias(){
-  const filtro = document.getElementById('filtroCategoria');
-  const atual = filtro.value;
+/* ----- Estoque: filtros (2.25.0) — Categoria com caixinhas e faixas "entre n e n" ----- */
+const esCats = new Set();
+const esFaixas = {};   // { preco:{min,max}, custo, estoque, movs }
+const ES_FAIXA = {
+  preco:   { rot:'Preço',         moeda:true,  valor:p=>p.preco||0 },
+  custo:   { rot:'Custo',         moeda:true,  valor:p=>custoMedioDe(p) },
+  estoque: { rot:'Estoque',       moeda:false, valor:p=>estoqueDe(p) },
+  movs:    { rot:'Movimentações', moeda:false, valor:p=>(p.movimentacoes||[]).length }
+};
+function esFaixaOk(p){
+  for(const k in esFaixas){
+    const f = esFaixas[k]; if(!f) continue;
+    const v = ES_FAIXA[k].valor(p);
+    if(v==null) return false;   // sem custo: fica fora quando filtra por custo
+    if(f.min!=null && v < f.min) return false;
+    if(f.max!=null && v > f.max) return false;
+  }
+  return true;
+}
+function esCategoriasComProdutos(){
   const contagem = {};
   estado.produtos.forEach(p=>{ if(!p.arquivado) contagem[p.categoria] = (contagem[p.categoria]||0)+1; });
-  const comProdutos = estado.categorias.filter(c=>contagem[c]>0);
-  filtro.innerHTML = '<option value="">Categoria</option>' +
-    comProdutos.map(c=>`<option value="${escapar(c)}" ${c===atual?'selected':''}>${escapar(c)} (${contagem[c]})</option>`).join('');
-  if(atual && !comProdutos.includes(atual)) filtro.value = '';
+  return { lista: estado.categorias.filter(c=>contagem[c]>0), contagem };
+}
+function preencherFiltroCategorias(){
+  const { lista } = esCategoriasComProdutos();
+  [...esCats].forEach(c=>{ if(!lista.includes(c)) esCats.delete(c); });
+}
+function esCatAbrir(ev){ esCatRender(); alternarPop('esPopCat', ev); }
+function esCatRender(){
+  const el = document.getElementById('esPopCat'); if(!el) return;
+  const { lista, contagem } = esCategoriasComProdutos();
+  el.innerHTML = `<div class="hx-multi-lista">${lista.map(c=>`
+      <label class="hx-multi-op"><input type="checkbox" value="${escapar(c)}" ${esCats.has(c)?'checked':''} onchange="esCatMarcar(this)"><span>${escapar(c)} <small>(${contagem[c]})</small></span></label>`).join('') || '<div class="pm-vazia">Nenhuma categoria com produtos.</div>'}</div>
+    <button type="button" class="btn btn-claro btn-mini" onclick="esCats.clear();esCatRender();render()" ${esCats.size?'':'disabled'}>Limpar</button>`;
+}
+function esCatMarcar(cb){
+  if(cb.checked) esCats.add(cb.value); else esCats.delete(cb.value);
+  const b = document.querySelector('#esPopCat .btn-mini'); if(b) b.disabled = !esCats.size;
+  render();
+}
+function esFaixaAbrir(k, ev){
+  const el = document.getElementById('esFx_'+k), f = esFaixas[k] || {}, cfg = ES_FAIXA[k];
+  el.innerHTML = `<label>${cfg.rot}${cfg.moeda ? ' (R$)' : ''} entre</label>
+    <div style="display:flex;gap:6px">
+      <input type="number" id="esFx_${k}Min" placeholder="mín" min="0" ${cfg.moeda?'step="0.01"':'step="1"'} value="${f.min??''}" oninput="esFaixaLer('${k}')">
+      <input type="number" id="esFx_${k}Max" placeholder="máx" min="0" ${cfg.moeda?'step="0.01"':'step="1"'} value="${f.max??''}" oninput="esFaixaLer('${k}')">
+    </div>
+    <button class="btn btn-claro btn-mini" style="margin-top:8px" onclick="delete esFaixas['${k}'];esFaixaAbrirDeNovo('${k}')">Limpar</button>`;
+  alternarPop('esFx_'+k, ev);
+}
+function esFaixaAbrirDeNovo(k){ ['Min','Max'].forEach(x=>{ const i = document.getElementById('esFx_'+k+x); if(i) i.value=''; }); render(); }
+function esFaixaLer(k){
+  const n = x=>{ const v = parseFloat(val('esFx_'+k+x)); return isNaN(v) ? null : v; };
+  const min = n('Min'), max = n('Max');
+  if(min==null && max==null) delete esFaixas[k]; else esFaixas[k] = { min, max };
+  render();
+}
+function esFiltrosRotulos(){
+  const bc = document.getElementById('esCatBtn');
+  if(bc){ bc.textContent = 'Categoria' + (esCats.size ? ` (${esCats.size})` : ''); bc.classList.toggle('ativo', esCats.size>0); }
+  Object.keys(ES_FAIXA).forEach(k=>{
+    const b = document.getElementById('esFx_'+k+'Btn'); if(!b) return;
+    const f = esFaixas[k], cfg = ES_FAIXA[k];
+    const fmt = v=> v==null ? '…' : (cfg.moeda ? String(v).replace('.',',') : v);
+    b.textContent = f ? `${cfg.rot}: ${fmt(f.min)}–${fmt(f.max)}` : cfg.rot;
+    b.classList.toggle('ativo', !!f);
+  });
 }
 
 /* ===== Toque/clique nas linhas: clique abre o painel, segurar abre ações ===== */
@@ -350,7 +416,7 @@ function abrirProduto(id){
   document.getElementById('pNome').value         = p ? p.nome : '';
   document.getElementById('pCategoria').value    = p ? p.categoria : (estado.categorias[0]||'');
   document.getElementById('pCodigo').value       = p ? (p.codigo||'') : '';
-  document.getElementById('pCodigoBarras').value = p ? (p.codigoBarras||'') : '';
+  document.getElementById('pCodigoBarras').value = p ? fmtCodBarras(p.codigoBarras) : '';
   document.getElementById('pPreco').value        = p && p.preco ? p.preco : '';
   document.getElementById('pMinimo').value       = p ? (p.minimo||0) : 0;
   document.getElementById('btnExcluirProduto').style.display = p ? 'inline-flex' : 'none';
@@ -381,7 +447,7 @@ function salvarProduto(){
     nome,
     categoria: document.getElementById('pCategoria').value,
     codigo: document.getElementById('pCodigo').value.trim(),
-    codigoBarras: document.getElementById('pCodigoBarras').value.trim(),
+    codigoBarras: lerCodBarras('pCodigoBarras'),
     preco: isNaN(precoVal) ? 0 : precoVal,
     minimo: parseInt(document.getElementById('pMinimo').value)||0
   };
@@ -536,7 +602,7 @@ function pdvVazio(){ return { ativa:false, itens:[], desconto:null, acrescimo:nu
 function pdvCarregar(){
   try{
     const d = JSON.parse(sessionStorage.getItem(PDV_CHAVE));
-    if(d && d.ativa && Array.isArray(d.itens)) return { ...pdvVazio(), ativa:true, itens:d.itens, desconto:d.desconto||null, acrescimo:d.acrescimo||null, combos:Array.isArray(d.combos) ? d.combos : [], pix:d.pix||null, dev:Array.isArray(d.dev) ? d.dev : [], fase:d.fase==='devolucao' ? 'devolucao' : null };
+    if(d && d.ativa && Array.isArray(d.itens)) return { ...pdvVazio(), ativa:true, itens:d.itens, desconto:d.desconto||null, acrescimo:d.acrescimo||null, combos:Array.isArray(d.combos) ? d.combos : [], pix:d.pix||null, dev:[], fase:null };   // 2.25.0: a devolução saiu do PDV
   }catch(e){}
   return pdvVazio();
 }
@@ -577,7 +643,7 @@ function comboDe(id){ return (estado.combos||[]).find(c=>c.id===id); }
 /* Combo da venda: cadastrado (Ajustes da Loja) ou montado na hora pelo Gerente (2.23.0, "sob medida": não fica salvo) */
 function comboDaVenda(cb){ return cb && cb.sobMedida ? { id:cb.cid, titulo:cb.sobMedida.titulo, tipo:'kit', preco:cb.sobMedida.preco, sobMedida:true } : comboDe(cb && cb.cid); }
 function comboEhKit(c){ return !!c && c.tipo==='kit'; }
-function comboItemProd(it){ return it.sid ? servicoComoProduto(it.sid) : prod(it.pid); }
+function comboItemProd(it){ return it.av ? avulsoComoProduto(it, 'cb') : it.sid ? servicoComoProduto(it.sid) : prod(it.pid); }   // av: item avulso de combo salvo pelo gerente (2.25.0)
 function comboSoma(c){ return cent((c.itens||[]).reduce((s,it)=>{ const p = comboItemProd(it); return s + (p ? (p.preco||0)*it.qtd : 0); }, 0)); }
 function comboDescontoSobre(d, soma){ return !d || !(d.v>0) ? 0 : Math.min(soma, cent(d.tipo==='pct' ? soma*d.v/100 : d.v)); }
 function comboPreco(c){
@@ -692,6 +758,7 @@ function comboFalta(c){
     return '';
   }
   for(const it of c.itens||[]){
+    if(it.av) continue;   // item avulso: sem estoque
     if(it.sid){ if(!servicoDe(it.sid)) return 'serviço removido'; continue; }
     const p = prod(it.pid);
     if(!p || p.arquivado) return 'produto removido';
@@ -706,6 +773,8 @@ function pdvFiltrar(){
   const q = val('pdvBusca');
   const lista = pdvBuscar(q), servs = pdvBuscarServicos(q), combos = pdvBuscarCombos(q);
   if(!q.trim()){ res.innerHTML = ''; return; }
+  // 2.25.0: no celular a lista abre para baixo; o campo sobe para o alto da tela para caber a lista
+  if(window.matchMedia && matchMedia('(max-width:900px)').matches){ const l = document.querySelector('.pdv-leitor'); if(l && l.getBoundingClientRect().top > 140) l.scrollIntoView({ block:'start', behavior:'smooth' }); }
   if(pdv.ativa && pdv.fase==='devolucao'){   // 2.24.0: produto devolvido volta ao estoque, mesmo que esteja zerado
     res.innerHTML = lista.length ? lista.map(p=>`
       <div class="pdv-res" onmousedown="event.preventDefault();pdvEscolher('${p.id}')">
@@ -886,6 +955,185 @@ function pdvDevCreditoSalvar(){
   senhaSeNaoGerente(aplicar, `Crédito de ${fmtBRL(v)} por unidade para “${p.nome}”. Digite a senha do gerente ou do administrador para confirmar.`);
 }
 
+/* =========================================================
+   DEVOLUÇÃO / TROCA em modal (2.25.0) — só aparelho Gerente, pelo ⊕ do Estoque
+   1) produtos devolvidos (crédito = preço atual, editável; "avariado / defeito?" por item)
+   2) "Próximo": trocar em outro produto ou finalizar
+   3) compra nova dentro do modal; o crédito abate (a pagar ou troco)
+   Ao finalizar usa a mesma janela "Finalizar" do PDV: a venda do PDV em andamento fica guardada e volta depois.
+   ========================================================= */
+let dv = null;           // { linhas:[{k,pid,qtd,credito,avaria}], itens:[{pid|sid,qtd}], fase:'dev'|'escolha'|'compra' }
+let trocaModal = null;   // { pdvReal, visorReal } enquanto a janela Finalizar está aberta para a troca
+function abrirDevolucao(){
+  if(nivelAtual()!=='gerente'){ toast('Devolução é só para o aparelho Gerente.'); return; }
+  dv = { linhas:[{ k:uid(), pid:null, qtd:1, credito:null, avaria:false }], itens:[], fase:'dev' };
+  document.getElementById('dvData').value = hoje();
+  dvRender();
+  abrir('modalDevolucao');
+  setTimeout(()=>{ const b = document.querySelector('#dvCorpo .dv-busca input'); if(b && matchMedia('(pointer:fine)').matches) b.focus(); }, 80);
+}
+function dvResumo(){
+  const devs = dv.linhas.filter(l=>l.pid && prod(l.pid));
+  const credito = cent(devs.reduce((s,l)=>s+(l.credito||0)*l.qtd,0));
+  const itens = dv.itens.map((it,i)=>{ const p = it.sid ? servicoComoProduto(it.sid) : prod(it.pid); return p ? { i, it, p, unit:p.preco||0, total:cent((p.preco||0)*it.qtd) } : null; }).filter(Boolean);
+  const total = cent(itens.reduce((s,x)=>s+x.total,0));
+  return { devs, credito, itens, total, aPagar:Math.max(0,cent(total-credito)), troco:Math.max(0,cent(credito-total)) };
+}
+const DV_CAM = '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+function dvRender(){
+  const r = dvResumo(), corpo = document.getElementById('dvCorpo'), rod = document.getElementById('dvRodape');
+  document.getElementById('dvTitulo').textContent = dv.fase==='compra' ? 'Troca: compra nova' : 'Devolução / troca';
+  const resumoDev = `<div class="dv-resumo-dev"><span>Devolvidos: ${r.devs.map(l=>`${l.qtd>1?l.qtd+'× ':''}${escapar(prod(l.pid).nome)}${l.avaria?' <em class="dv-av">defeito</em>':''}`).join(', ')}</span>
+    <b>Crédito ${fmtBRL(r.credito)}</b></div>`;
+  if(dv.fase==='dev'){
+    corpo.innerHTML = `<label class="pdv-fin-rot">Produtos devolvidos</label>
+      <div class="dv-linhas">${dv.linhas.map((l,i)=>{
+        const p = l.pid && prod(l.pid);
+        return `<div class="dv-linha">
+          ${p ? `<div class="dv-prod"><span><b>${escapar(p.nome)}</b>${p.marca?`<small>${escapar(p.marca)}</small>`:''}</span>
+              <button type="button" class="btn btn-claro btn-mini" onclick="dvTrocarProduto(${i})">Trocar produto</button></div>`
+            : `<div class="dv-prod-busca"><div class="campo-busca dv-busca">${BUSCA_LUPA}
+                <input type="search" enterkeyhint="search" id="dvBusca_${l.k}" data-ao-ler="dvLido" placeholder="Nome do produto ou código de barras" autocomplete="off"
+                  oninput="dvBuscar(${i})" onkeydown="if(event.key==='Enter'){event.preventDefault();dvEnter(${i})}" onblur="setTimeout(()=>{const s=document.getElementById('dvSug_${l.k}');if(s)s.innerHTML=''},150)">${BUSCA_X}
+                <div class="cb-sugestoes" id="dvSug_${l.k}"></div></div>
+              <button type="button" class="btn btn-claro cod-btn so-celular" onclick="abrirScanner('dvBusca_${l.k}')" title="Ler o código com a câmera" aria-label="Ler o código com a câmera">${DV_CAM}</button></div>`}
+          <div class="dv-campos">
+            <div class="campo"><label>Qtd</label><div class="pdv-qtd"><button type="button" onclick="dvQtd(${i},-1)" aria-label="Diminuir">−</button><input type="number" min="1" value="${l.qtd}" onchange="dvQtd(${i},0,this.value)" aria-label="Quantidade"><button type="button" onclick="dvQtd(${i},1)" aria-label="Aumentar">+</button></div></div>
+            <div class="campo"><label>Crédito por unidade (R$)</label><input type="number" min="0" step="0.01" inputmode="decimal" value="${l.credito??''}" placeholder="0,00" ${p?'':'disabled'} oninput="dvCredito(${i},this.value)"></div>
+            <label class="pi-check dv-avaria"><input type="checkbox" ${l.avaria?'checked':''} onchange="dv.linhas[${i}].avaria=this.checked"> Produto avariado / defeito?</label>
+          </div>
+          ${dv.linhas.length>1 ? `<button type="button" class="lc-remover" title="Tirar este item" aria-label="Tirar este item" onclick="dvRemoverLinha(${i})">×</button>` : ''}
+        </div>`; }).join('')}</div>
+      <button class="btn btn-claro btn-mini" onclick="dvAddLinha()">+ Adicionar item</button>
+      <div class="dv-total"><span>Crédito da devolução${r.devs.length ? ` · ${r.devs.reduce((s,l)=>s+l.qtd,0)} un.` : ''}</span><b id="dvCreditoTotal">${fmtBRL(r.credito)}</b></div>
+      <p class="dica">O crédito começa pelo preço atual de cada produto; mude o valor se o cliente pagou outro preço. Produto com defeito volta ao estoque e sai na hora como "Perda / avaria".</p>`;
+    rod.innerHTML = `<button class="btn btn-claro" onclick="fecharModal('modalDevolucao')">Cancelar</button>
+      <button class="btn btn-amarelo" onclick="dvProximo()">Próximo</button>`;
+  } else if(dv.fase==='escolha'){
+    corpo.innerHTML = resumoDev + `<div class="dv-credito-grande"><small>Crédito gerado pela devolução</small><b>${fmtBRL(r.credito)}</b></div>
+      <div class="dv-escolha">
+        <button type="button" class="pdv-ini primario" onclick="dvIrCompra()"><svg viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span><b>Trocar em outro produto</b><small>O crédito abate a compra nova</small></span></button>
+        <button type="button" class="pdv-ini" onclick="dvFinalizar()"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg><span><b>Finalizar troca</b><small>Devolver o crédito como troco</small></span></button>
+      </div>`;
+    rod.innerHTML = `<button class="btn btn-claro" onclick="dv.fase='dev';dvRender()">Voltar</button>`;
+  } else {
+    corpo.innerHTML = resumoDev + `<label class="pdv-fin-rot">Compra nova</label>
+      <div class="dv-prod-busca"><div class="campo-busca cb-busca dv-busca">${BUSCA_LUPA}
+        <input type="search" enterkeyhint="search" id="dvCompraBusca" data-ao-ler="dvCompraLido" placeholder="Produto ou serviço: nome ou código de barras" autocomplete="off"
+          oninput="dvCompraBuscar()" onkeydown="if(event.key==='Enter'){event.preventDefault();dvCompraEnter()}" onblur="setTimeout(()=>{const s=document.getElementById('dvCompraSug');if(s)s.innerHTML=''},150)">${BUSCA_X}
+        <div class="cb-sugestoes" id="dvCompraSug"></div></div>
+        <button type="button" class="btn btn-claro cod-btn so-celular" onclick="abrirScanner('dvCompraBusca')" title="Ler o código com a câmera" aria-label="Ler o código com a câmera">${DV_CAM}</button></div>
+      <ul class="cb-itens dv-itens">${r.itens.length ? r.itens.map(x=>`
+        <li class="mc-item"><span class="cb-item-nome">${escapar(x.p.nome)}${x.it.sid?'<em class="pdv-serv-tag">Serviço</em>':''}<small>${fmtBRL(x.unit)} cada</small></span>
+          <div class="pdv-qtd"><button type="button" onclick="dvItemQtd(${x.i},-1)" aria-label="Diminuir">−</button><input type="number" value="${x.it.qtd}" readonly aria-label="Quantidade"><button type="button" onclick="dvItemQtd(${x.i},1)" aria-label="Aumentar">+</button></div>
+          <b class="mc-tot">${fmtBRL(x.total)}</b>
+          <button type="button" class="pdv-ico pdv-x" onclick="dv.itens.splice(${x.i},1);dvRender()" aria-label="Tirar da compra">×</button></li>`).join('')
+        : '<li class="pm-vazia">Busque ou leia os produtos que o cliente vai levar.</li>'}</ul>
+      <div class="pdv-fin-resumo dv-contas">
+        <div><span>Total da compra</span><b>${fmtBRL(r.total)}</b></div>
+        <div><span>Crédito da devolução</span><b>−${fmtBRL(r.credito)}</b></div>
+        <div class="pdv-fin-total${r.troco>0?' troco':''}"><span>${r.troco>0 ? 'Troco' : 'A pagar'}</span><b>${fmtBRL(r.troco>0 ? r.troco : r.aPagar)}</b></div>
+      </div>`;
+    rod.innerHTML = `<button class="btn btn-claro" onclick="dv.fase='escolha';dvRender()">Voltar</button>
+      <button class="btn btn-amarelo" onclick="dvFinalizar()">Finalizar troca</button>`;
+  }
+}
+function dvAddLinha(){ dv.linhas.push({ k:uid(), pid:null, qtd:1, credito:null, avaria:false }); dvRender(); const b = document.querySelectorAll('#dvCorpo .dv-busca input'); if(b.length) b[b.length-1].focus(); }
+function dvRemoverLinha(i){ dv.linhas.splice(i,1); dvRender(); }
+function dvTrocarProduto(i){ const l = dv.linhas[i]; l.pid = null; l.credito = null; dvRender(); const b = document.getElementById('dvBusca_'+l.k); if(b) b.focus(); }
+function dvQtd(i, d, v){ const l = dv.linhas[i]; if(!l) return; l.qtd = Math.max(1, v!=null ? (parseInt(v)||1) : l.qtd + d); dvRender(); }
+function dvCredito(i, v){ const l = dv.linhas[i]; if(!l) return; const n = parseFloat(v); l.credito = isNaN(n) ? null : cent(n); const el = document.getElementById('dvCreditoTotal'); if(el) el.textContent = fmtBRL(dvResumo().credito); }
+function dvBuscar(i){
+  const l = dv.linhas[i], q = val('dvBusca_'+l.k), lista = pdvBuscar(q);
+  document.getElementById('dvSug_'+l.k).innerHTML = lista.map(p=>`
+    <div class="av-sug" onmousedown="event.preventDefault();dvEscolher(${i},'${p.id}')"><span>${escapar(p.nome)}<small>${escapar(p.marca||p.categoria||'')}</small></span><b>${fmtBRL(p.preco||null)}</b></div>`).join('')
+    || (q.trim() ? '<div class="av-sug vazio"><span>Nenhum produto encontrado.</span></div>' : '');
+}
+function dvEscolher(i, pid){
+  const l = dv.linhas[i], p = prod(pid); if(!l || !p) return;
+  l.pid = pid; l.credito = cent(p.preco||0);
+  dvRender();
+  if(!(p.preco>0)) toast(`“${p.nome}” está sem preço: informe o crédito.`);
+}
+/* Enter (leitor USB) ou câmera: código de barras ou modelo exato; senão, o único resultado */
+function dvProdutoPorCodigo(q){
+  q = String(q||'').trim(); const d = q.replace(/\s/g,''), ql = q.toLowerCase();
+  return estado.produtos.find(p=>(p.codigoBarras && (p.codigoBarras===q || p.codigoBarras===d)) || (p.codigo && p.codigo.toLowerCase()===ql));
+}
+function dvEnter(i){
+  const l = dv.linhas[i], q = val('dvBusca_'+l.k).trim(); if(!q) return;
+  const ex = dvProdutoPorCodigo(q); if(ex){ dvEscolher(i, ex.id); return; }
+  const lista = pdvBuscar(q);
+  if(lista.length===1) dvEscolher(i, lista[0].id); else toast(lista.length ? 'Mais de um resultado: escolha na lista.' : 'Produto não encontrado.');
+}
+function dvLido(el){ const i = dv.linhas.findIndex(l=>'dvBusca_'+l.k===el.id); if(i>=0) dvEnter(i); }
+function dvProximo(){
+  dv.linhas = dv.linhas.filter(l=>l.pid || l===dv.linhas[0]);
+  const r = dvResumo();
+  if(!r.devs.length){ toast('Escolha o produto que o cliente está devolvendo.'); dvRender(); return; }
+  const semValor = r.devs.find(l=>!(l.credito>0));
+  if(semValor){ toast(`Informe o crédito de “${prod(semValor.pid).nome}”.`); dvRender(); return; }
+  dv.linhas = dv.linhas.filter(l=>l.pid);
+  dv.fase = 'escolha'; dvRender();
+}
+function dvIrCompra(){ dv.fase = 'compra'; dvRender(); setTimeout(()=>{ const b = document.getElementById('dvCompraBusca'); if(b && matchMedia('(pointer:fine)').matches) b.focus(); }, 60); }
+/* compra nova: produtos com estoque e serviços */
+function dvCompraBuscar(){
+  const q = val('dvCompraBusca');
+  const lista = pdvBuscar(q).map(p=>({ pid:p.id, nome:p.nome, sub:p.marca||p.categoria||'', preco:p.preco, livre:estoqueDe(p) - dvQtdNaCompra(p.id) }))
+    .concat(pdvBuscarServicos(q).map(sv=>({ sid:sv.id, nome:sv.nome, sub:'Serviço', preco:sv.valor, livre:Infinity })));
+  document.getElementById('dvCompraSug').innerHTML = lista.map(x=>`
+    <div class="av-sug${x.livre<1?' esgotado':''}" onmousedown="event.preventDefault();dvCompraIncluir('${x.pid||''}','${x.sid||''}')"><span>${escapar(x.nome)}<small>${escapar(x.sub)}${x.pid ? ' · '+(x.livre<1 ? 'sem estoque' : x.livre+' un.') : ''}</small></span><b>${fmtBRL(x.preco||null)}</b></div>`).join('')
+    || (q.trim() ? '<div class="av-sug vazio"><span>Nada encontrado.</span></div>' : '');
+}
+function dvQtdNaCompra(pid){ return dv.itens.reduce((s,it)=>s+(it.pid===pid ? it.qtd : 0),0); }
+function dvCompraIncluir(pid, sid){
+  if(pid){
+    const p = prod(pid); if(!p) return;
+    if(!(p.preco>0)){ toast(`“${p.nome}” está sem preço de venda.`); return; }
+    if(estoqueDe(p) - dvQtdNaCompra(pid) < 1){ toast(`Sem estoque de ${p.nome}.`); return; }
+  }
+  const ja = dv.itens.find(x=>pid ? x.pid===pid : x.sid===sid);
+  if(ja) ja.qtd += 1; else dv.itens.push(pid ? { pid, qtd:1 } : { sid, qtd:1 });
+  dvRender();
+  const b = document.getElementById('dvCompraBusca'); if(b) b.focus();
+}
+function dvCompraEnter(){
+  const q = val('dvCompraBusca').trim(); if(!q) return;
+  const ex = dvProdutoPorCodigo(q); if(ex && !ex.arquivado){ dvCompraIncluir(ex.id, ''); return; }
+  const sv = (estado.servicos||[]).find(x=>x.codigoBarras && x.codigoBarras===q.replace(/\s/g,'')); if(sv){ dvCompraIncluir('', sv.id); return; }
+  const l = pdvBuscar(q), s2 = pdvBuscarServicos(q);
+  if(l.length+s2.length===1){ l.length ? dvCompraIncluir(l[0].id,'') : dvCompraIncluir('', s2[0].id); return; }
+  toast(l.length+s2.length ? 'Mais de um resultado: escolha na lista.' : 'Nada encontrado.');
+}
+function dvCompraLido(){ dvCompraEnter(); }
+function dvItemQtd(i, d){
+  const it = dv.itens[i]; if(!it) return;
+  const q = it.qtd + d;
+  if(q<1){ dv.itens.splice(i,1); dvRender(); return; }
+  if(it.pid && d>0 && estoqueDe(prod(it.pid)) - dvQtdNaCompra(it.pid) < 1){ toast('Sem mais unidades em estoque.'); return; }
+  it.qtd = q; dvRender();
+}
+/* Finalizar troca: usa a janela "Finalizar" do PDV com uma venda montada só para a troca */
+function dvFinalizar(){
+  const data = val('dvData') || hoje();
+  if(dataFutura(data)) return;
+  const r = dvResumo();
+  if(!r.devs.length){ toast('Não há produto devolvido.'); return; }
+  trocaModal = { pdvReal:pdv, visorReal:pdvVisor };
+  pdv = { ...pdvVazio(), ativa:true, itens:dv.itens.map(it=>({ ...it })), dev:r.devs.map(l=>({ pid:l.pid, qtd:l.qtd, credito:l.credito, avaria:!!l.avaria })) };
+  pdvFinalizar();
+  if(!aberto('modalFinalizar')){ trocaRestaurar(); return; }
+  document.getElementById('finData').value = data;
+  if(data!==hoje()) document.getElementById('finHora').value = '';
+}
+function trocaRestaurar(){
+  if(!trocaModal) return;
+  const t = trocaModal; trocaModal = null;
+  pdv = t.pdvReal; pdvVisor = t.visorReal.tipo==='concluida' && t.visorReal.troca ? { tipo:'livre' } : t.visorReal;
+  pdvGuardar(); renderPdv();
+}
+
 /* Serviço na venda (ex.: produto + impressão juntos). Escolher um serviço já inicia a venda, se preciso. */
 function pdvAdicionarServico(sid){
   const sv = servicoDe(sid); if(!sv) return;
@@ -909,7 +1157,7 @@ function pdvAdicionarCombo(cid){
   const iid = uid();
   pdv.combos = pdv.combos || [];
   pdv.combos.push({ iid, cid });
-  c.itens.forEach(it=>pdv.itens.push(it.sid ? { sid:it.sid, qtd:it.qtd, cb:iid, cbQtd:it.qtd } : { pid:it.pid, qtd:it.qtd, cb:iid, cbQtd:it.qtd }));
+  c.itens.forEach(it=>pdv.itens.push(it.av ? { av:{ ...it.av }, qtd:it.qtd, cb:iid, cbQtd:it.qtd } : it.sid ? { sid:it.sid, qtd:it.qtd, cb:iid, cbQtd:it.qtd } : { pid:it.pid, qtd:it.qtd, cb:iid, cbQtd:it.qtd }));
   pdvVisor = { tipo:'combo', cid, iid };
   pdvGuardar(); renderPdv(); pdvFocar();
 }
@@ -933,12 +1181,13 @@ function pdvRemoverCombo(iid){
    Na venda funciona como um kit: os itens entram pelo preço normal e a diferença vira o "Ajuste do combo". */
 let mc = null;   // { itens:[{pid|sid|av, qtd}] }
 function montarComboAbrir(){
-  if(nivelAtual()!=='gerente'){ toast('Montar combo é só para o Gerente.'); return; }
+  if(nivelAtual()!=='gerente'){ toast('Montar combo avulso é só para o Gerente.'); return; }
   mc = { itens:[] };
   document.getElementById('mcTitulo').value = '';
   document.getElementById('mcValor').value = '';
   document.getElementById('mcBusca').value = '';
   document.getElementById('mcSugestoes').innerHTML = '';
+  document.getElementById('mcSalvar').checked = false;
   montarComboRender();
   abrir('modalMontarCombo');
   setTimeout(()=>document.getElementById('mcTitulo').focus(), 80);
@@ -1010,18 +1259,29 @@ function montarComboConfirmar(){
   if(!titulo){ toast('Dê um nome ao combo.'); document.getElementById('mcTitulo').focus(); return; }
   if(!(v>0)){ toast('Informe o valor total do combo.'); document.getElementById('mcValor').focus(); return; }
   if(!mc.itens.length){ toast('Inclua pelo menos um item.'); return; }
+  const salvarCombo = document.getElementById('mcSalvar').checked;   // 2.25.0: "Deseja salvar esse combo nos Ajustes da Loja?"
+  if(salvarCombo && (estado.combos||[]).some(c=>c.titulo.trim().toLowerCase()===titulo.toLowerCase())){ toast('Já existe um combo com esse nome em Ajustes da Loja. Use outro nome.'); document.getElementById('mcTitulo').focus(); return; }
   if(!pdv.ativa) pdv = { ...pdvVazio(), ativa:true };
   pdv.consulta = false;
   const iid = uid();
   pdv.combos = pdv.combos || [];
-  pdv.combos.push({ iid, cid:'sm:'+iid, sobMedida:{ titulo:titulo.slice(0,60), preco:v } });
+  let cid = 'sm:'+iid;
+  if(salvarCombo){   // vira um combo de "produtos predefinidos" com preço próprio (o valor total do gerente)
+    const novo = { id:uid(), titulo:titulo.slice(0,60), tipo:'fixo', preco:v,
+      itens: mc.itens.map(it=>({ ...(it.av ? { av:{ ...it.av } } : it.sid ? { sid:it.sid } : { pid:it.pid }), qtd:it.qtd })) };
+    estado.combos = estado.combos || []; estado.combos.push(novo);
+    cid = novo.id;
+    pdv.combos.push({ iid, cid });
+    registrarLog('cadastro', 'Combo criado', `${novo.titulo} · salvo pelo Montar combo avulso · ${brl(v)}`, v);
+    salvar();
+  } else pdv.combos.push({ iid, cid, sobMedida:{ titulo:titulo.slice(0,60), preco:v } });
   mc.itens.forEach(it=>pdv.itens.push({ ...(it.av ? { av:{ ...it.av } } : it.sid ? { sid:it.sid } : { pid:it.pid }), qtd:it.qtd, cb:iid, cbQtd:it.qtd }));
-  pdvVisor = { tipo:'combo', cid:'sm:'+iid, iid };
-  registrarLog('venda', 'Combo montado pelo gerente', `${titulo} · ${mc.itens.length} item(ns) · ${brl(v)}`, v);
+  pdvVisor = { tipo:'combo', cid, iid };
+  registrarLog('venda', 'Combo avulso montado pelo gerente', `${titulo} · ${mc.itens.length} item(ns) · ${brl(v)}${salvarCombo ? ' · salvo em Ajustes da Loja' : ''}`, v);
   mc = null;
   fechar('modalMontarCombo');
   pdvGuardar(); renderPdv(); pdvFocar();
-  toast('Combo colocado na venda.');
+  toast(salvarCombo ? 'Combo colocado na venda e salvo em Ajustes da Loja.' : 'Combo colocado na venda.');
 }
 
 /* ----- Montar kit (PDV, 2.20.0): uma etapa por vez; escolher pelo toque ou lendo o código ----- */
@@ -1332,7 +1592,10 @@ function pdvPagamentoEscolhido(total){
 function pdvRenderPags(){
   document.getElementById('finPags').innerHTML = finPagamentosLista().map((p,i)=>`
     <button type="button" class="pdv-pag${finPag===p.id?' ativo':''}" onclick="pdvEscolherPag('${p.id}')">
-      <kbd>${i+1}</kbd><svg viewBox="0 0 24 24">${p.icone}</svg><span>${p.nome}</span></button>`).join('');
+      <kbd>${i+1}</kbd><svg viewBox="0 0 24 24">${p.icone}</svg><span>${p.nome}</span></button>`).join('')
+    // 2.25.0: Vale-Troca (em breve) como terceira forma do troco
+    + (finTroca && finTroca.modo==='troco' ? `<button type="button" class="pdv-pag em-breve" aria-disabled="true" title="Em breve" onclick="toast('Vale-Troca: em breve.')">
+      <svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M8 6v12" stroke-dasharray="2 2"/><path d="M12 10h6M12 14h4"/></svg><span class="eb-nome">Vale-Troca</span><span class="eb-breve">Em breve</span></button>` : '');
 }
 function pdvEscolherPag(id){ finPag = id; pdvRenderPags(); pdvOutroTela(); if(id==='outros') setTimeout(()=>document.getElementById('finOutro').focus(), 30); }
 let pdvPixConfirmado = false;
@@ -1376,7 +1639,7 @@ function pdvConfirmarTroca(r){
 }
 /* Grava a venda (e, na troca, as devoluções) — 2.24.0: separado do pdvConfirmar */
 function pdvGravarVenda(r, pg, troca){
-  const pixDaVenda = pdv.pix;
+  const pixDaVenda = pdv.pix, doModal = !!trocaModal;   // 2.25.0: troca feita no modal de Devolução (não mexe na venda do PDV)
   if(!r.linhas.length && !troca){ fechar('modalFinalizar'); return; }
   for(const l of r.linhas){
     if(!l.p.servico && qtdNaVenda(l.p.id)>estoqueDe(l.p)){ toast(`Sem estoque suficiente: ${l.p.nome}`); return; }
@@ -1387,7 +1650,9 @@ function pdvGravarVenda(r, pg, troca){
     r.dev.forEach(x=>{
       const valorCredito = x.total;
       x.p.movimentacoes.push({ id:uid(), tipo:'entrada', devolucao:true, data, hora, qtd:x.d.qtd, custoUnit:cent(custoMedioDe(x.p)||0),
-        credito:x.unit, valorCredito, vendaId, ...troca.pgDev, ...(troca.trocoForma ? { trocoForma:troca.trocoForma } : {}) });
+        credito:x.unit, valorCredito, vendaId, ...troca.pgDev, ...(troca.trocoForma ? { trocoForma:troca.trocoForma } : {}), ...(x.d.avaria ? { avaria:true } : {}) });
+      // 2.25.0: produto com defeito → sai na hora como "Perda / avaria" (o estoque fica igual; o custo vira perda)
+      if(x.d.avaria) x.p.movimentacoes.push({ id:uid(), tipo:'saida', motivo:'Perda / avaria', data, hora, qtd:x.d.qtd, vendaId, avariaTroca:true });
     });
   }
   const comboDaLinha = l=>{ const a = l.it.cb && r.ajustes.find(x=>x.iid===l.it.cb); return a ? { comboId:a.cid, comboTitulo:a.titulo, comboInst:a.iid, ...(a.kit ? { comboKit:true } : {}), ...(a.sobMedida ? { comboSobMedida:true } : {}) } : {}; };
@@ -1436,6 +1701,7 @@ function pdvGravarVenda(r, pg, troca){
   pdvGuardar();
   salvar(); render();
   fechar('modalFinalizar'); renderPdv(); pdvFocar();
+  if(doModal){ dv = null; fechar('modalDevolucao'); renderViewAtual(); toast(r.linhas.length ? 'Troca registrada.' : 'Devolução registrada.'); }
   if(!troca) festejar();
   if(!troca || r.linhas.length) notificarVenda({ ...feita, data });
   avisarEstoqueBaixo(antesEst);
@@ -1777,7 +2043,7 @@ function renderPdv(){
     ${temDev ? '<div class="pdv-acoes-par">' : ''}<button class="pdv-btn${pdv.consulta?' ligado':''}" onclick="pdvConsultar()"><span>${pdv.consulta?'Consultando…':'Consultar preço'}</span><kbd>F4</kbd></button>
     ${temDev ? '<button class="pdv-btn" onclick="pdvDevVoltar()"><span>Devolver mais</span></button></div>' : ''}
     ${gerenteAqui ? '<div class="pdv-acoes-par">' : ''}<button class="pdv-btn${pdv.desconto||pdv.acrescimo?' ligado':''}" onclick="abrirDesconto('venda')"><span>${gerenteAqui ? 'Desconto/acréscimo' : 'Desconto ou acréscimo'}</span><kbd>F8</kbd></button>
-    ${gerenteAqui ? `<button class="pdv-btn" onclick="montarComboAbrir()"><span>Montar combo</span></button></div>` : ''}
+    ${gerenteAqui ? `<button class="pdv-btn" onclick="montarComboAbrir()" title="Montar combo avulso"><span>Combo avulso</span></button></div>` : ''}
     <button class="pdv-btn perigo" onclick="pdvCancelar()"><span>${temDev ? 'Cancelar troca' : 'Cancelar venda'}</span><kbd>Esc</kbd></button>
     <button class="pdv-btn primario pdv-finalizar" onclick="pdvFinalizar()"><span>${temDev ? 'Finalizar troca' : 'Finalizar venda'}</span><kbd>F9</kbd></button>`;
   // caixa livre (2.24.0): Iniciar venda · Montar combo (só Gerente) · Devolução, grandes, abaixo do campo de leitura
@@ -1789,8 +2055,7 @@ function renderPdv(){
   const bIni = (fn, txt, sub, icone, cls, kbd)=>`<button type="button" class="pdv-ini ${cls||''}" onclick="${fn}"><svg viewBox="0 0 24 24">${icone}</svg><span><b>${txt}</b><small>${sub}</small></span>${kbd?`<kbd>${kbd}</kbd>`:''}</button>`;
   document.getElementById('pdvInicio').innerHTML = pdv.ativa || nivelAtual()==='consulta' ? '' :
     bIni('pdvIniciar()', 'Iniciar venda', 'Passe os produtos do cliente', IC_INI.venda, 'primario', 'F2')
-    + (gerenteAqui ? bIni('montarComboAbrir()', 'Montar combo', 'Combo único para esta venda', IC_INI.combo) : '')
-    + bIni('pdvDevolucaoIniciar()', 'Devolução', 'Troca ou devolução de produto', IC_INI.dev, '', 'F6');
+    + (gerenteAqui ? bIni('montarComboAbrir()', 'Montar combo avulso', 'Combo único para esta venda', IC_INI.combo) : '');   // 2.25.0: devolução saiu do PDV (agora no ⊕ do Estoque)
 
   // menu ☰ (celular/tablet): mesmas ações dos botões
   const ic = d=>`<i><svg viewBox="0 0 24 24">${d}</svg></i>`;
@@ -1807,9 +2072,9 @@ function renderPdv(){
   document.getElementById('pdvMenu').innerHTML = emDev
     ? opc('pdvCancelar','Cancelar troca',IC.cancelar) + (r.dev.length ? opc('pdvFinalizar','Só devolver (troco)',IC.dev) + opc('pdvDevProximo','Próximo: compra nova',IC.finalizar) : '')
     : pdv.ativa
-    ? opc('pdvCancelar', temDev ? 'Cancelar troca' : 'Cancelar venda',IC.cancelar) + (temDev ? opc('pdvDevVoltar','Devolver mais itens',IC.dev) : '') + opc("()=>abrirDesconto('venda')",'Desconto ou acréscimo',IC.desconto) + (nivelAtual()==='gerente' ? opc('montarComboAbrir','Montar combo',IC.combo) : '')
+    ? opc('pdvCancelar', temDev ? 'Cancelar troca' : 'Cancelar venda',IC.cancelar) + (temDev ? opc('pdvDevVoltar','Devolver mais itens',IC.dev) : '') + opc("()=>abrirDesconto('venda')",'Desconto ou acréscimo',IC.desconto) + (nivelAtual()==='gerente' ? opc('montarComboAbrir','Montar combo avulso',IC.combo) : '')
       + opc('pdvConsultar', pdv.consulta ? 'Consultando… (toque para sair)' : 'Consultar preço', IC.consultar) + opc('pdvFinalizar', temDev ? 'Finalizar troca' : 'Finalizar venda',IC.finalizar)
-    : opc('pdvDevolucaoIniciar','Devolução',IC.dev) + (gerenteAqui ? opc('montarComboAbrir','Montar combo',IC.combo) : '') + opc('pdvIniciar','Iniciar venda',IC.iniciar);
+    : (gerenteAqui ? opc('montarComboAbrir','Montar combo avulso',IC.combo) : '') + opc('pdvIniciar','Iniciar venda',IC.iniciar);
 
   // cabeçalho da tabela (uma linha por item)
   document.getElementById('pdvListaCab').innerHTML = `<span>Produto</span><span class="c">Qtd</span><span class="r pdv-col-unit">Unit.</span><span class="r">Total</span><span></span><span></span>`;
@@ -1933,7 +2198,6 @@ document.addEventListener('keydown', e=>{
   if(document.querySelector('.overlay.aberto')) return;
   if(e.key==='Escape'){ if(e.target.id!=='pdvBusca'){ e.preventDefault(); pdvEsc(); } return; }   // no campo de busca, quem cuida é pdvTeclaBusca
   if(e.key==='F2'){ e.preventDefault(); if(!pdv.ativa) pdvIniciar(); }
-  else if(e.key==='F6'){ e.preventDefault(); if(!pdv.ativa) pdvDevolucaoIniciar(); }
   else if(e.key==='F4'){ e.preventDefault(); if(pdv.ativa && pdv.fase!=='devolucao') pdvConsultar(); else document.getElementById('pdvBusca').focus(); }
   else if(e.key==='F8'){ e.preventDefault(); if(pdv.fase!=='devolucao') abrirDesconto('venda'); }
   else if(e.key==='F9'){ e.preventDefault(); if(pdv.ativa && pdv.fase==='devolucao') pdvDevProximo(); else pdvFinalizar(); }
@@ -1980,8 +2244,10 @@ async function loopScan(){
       } else if(paraVenda){
         pdvCodigoLido(raw);   // PDV: adiciona à venda ou consulta o preço
       } else {
-        document.getElementById(scanAlvo).value = raw;
-        toast('Código de barras lido.');
+        const alvoEl = document.getElementById(scanAlvo);
+        alvoEl.value = CODBAR_CAMPO(alvoEl) ? fmtCodBarras(raw) : raw;
+        if(alvoEl.dataset.aoLer && typeof window[alvoEl.dataset.aoLer]==='function') window[alvoEl.dataset.aoLer](alvoEl);   // 2.25.0: ex.: devolução
+        else toast('Código de barras lido.');
       }
       return;
     }
@@ -2133,7 +2399,7 @@ function compraCodigoLido(idx, cod){
   if(p && !p.arquivado){ selecionarLinhaProduto(idx, p.id); document.getElementById('lc_qtd_'+idx).focus(); toast('Produto encontrado: '+p.nome); return; }
   document.getElementById('lc_busca_'+idx).value = cod;
   filtrarLinhaBusca(idx);
-  document.getElementById('lc_cb_'+idx).value = cod;   // guardado: vira o código de barras se cadastrar um produto novo nesta linha
+  document.getElementById('lc_cb_'+idx).value = fmtCodBarras(cod);   // guardado: vira o código de barras se cadastrar um produto novo nesta linha
   toast(p ? `“${p.nome}” está arquivado. Desarquive para comprar.` : 'Código não cadastrado. Escolha o produto ou cadastre um novo.');
 }
 /* Enter no campo (é o que o leitor USB envia): código de barras ou SKU exato; senão, o único resultado */
@@ -2188,7 +2454,7 @@ function selecionarLinhaProduto(idx, id){
   const selDiv  = document.getElementById('lc_selecionado_'+idx);
   if(id==='__novo__'){
     let q = document.getElementById('lc_busca_'+idx).value.trim();
-    if(q==='Novo produto' || q===val('lc_cb_'+idx)) q = '';   // não usa o rótulo nem o código lido como nome
+    if(q==='Novo produto' || q.replace(/\s/g,'')===lerCodBarras('lc_cb_'+idx)) q = '';   // não usa o rótulo nem o código lido como nome
     document.getElementById('lc_busca_'+idx).value = 'Novo produto';
     // pré-preenche o nome com o que foi digitado
     const nomeEl = document.getElementById('lc_nome_'+idx);
@@ -2223,12 +2489,12 @@ function registrarCompraLote(){
     if(sel==='__novo__'){
       const nome = val('lc_nome_'+idx).trim();
       if(!nome){ toast('Dê um nome ao novo produto.'); return; }
-      const cbNovo = val('lc_cb_'+idx).trim();
+      const cbNovo = lerCodBarras('lc_cb_'+idx);
       if(cbNovo){
         const uso = codigoEmUso(cbNovo) || (itens.some(x=>x.novo && x.codigoBarras===cbNovo) ? 'outro item desta compra' : '');
         if(uso){ toast(`O código de barras de “${nome}” já é de ${uso}.`); return; }
       }
-      itens.push({ novo:true, nome, marca:val('lc_marca_'+idx).trim(), codigo:val('lc_modelo_'+idx).trim(), codigoBarras:val('lc_cb_'+idx).trim(),
+      itens.push({ novo:true, nome, marca:val('lc_marca_'+idx).trim(), codigo:val('lc_modelo_'+idx).trim(), codigoBarras:lerCodBarras('lc_cb_'+idx),
                    categoria:val('lc_cat_'+idx), minimo:Math.max(0,parseInt(val('lc_minimo_'+idx))||0),
                    preco:parseFloat(val('lc_preco_'+idx))||0, qtd, custo });
     } else {
@@ -2331,6 +2597,7 @@ function renderMov(){
   document.getElementById('tituloMov').innerHTML = escapar(p.nome) +
     (p.arquivado ? ' <span class="badge-arquivado">Arquivado</span>' : '');
   atualizarListaFornecedores();
+  const mdl = document.querySelector('#modalMov .modal'); if(mdl) mdl.classList.toggle('pp-largo', ppAba==='dados');   // 2.25.0: foto grande no PC
 
   const nav = `<div class="pp-abas" role="tablist">${abas.map(a=>
     `<button role="tab" class="pp-aba${a.id===ppAba?' ativa':''}" aria-selected="${a.id===ppAba}" onclick="trocarAbaProduto('${a.id}')">${a.nome}${
@@ -2430,9 +2697,9 @@ function ppMovimentacoes(p){
 /* ----- Aba 4: Dados (edição do produto dentro do painel) ----- */
 function ppDados(p){
   const cats = estado.categorias.map(c=>`<option>${escapar(c)}</option>`).join('');
-  return `
+  return `<div class="dp-grade"><div class="dp-campos">
     <div class="campo"><label>Código de barras (opcional)</label>
-      <div class="cod-campo"><input type="text" id="dpCodigoBarras" value="${escapar(p.codigoBarras||'')}" placeholder="EAN/UPC — o leitor USB digita aqui" inputmode="numeric"><button type="button" class="btn btn-claro cod-btn so-celular" onclick="abrirScanner('dpCodigoBarras')" title="Ler o código com a câmera" aria-label="Ler o código com a câmera"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg></button><button type="button" class="btn btn-claro cod-btn" onclick="codigoLojaGerar('dpCodigoBarras')" title="Gerar código da loja" aria-label="Gerar código da loja"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="btn btn-claro cod-btn" onclick="etiquetaImprimir('dpCodigoBarras', val('dpNome'))" title="Imprimir etiqueta" aria-label="Imprimir etiqueta"><svg viewBox="0 0 24 24"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg></button></div>
+      <div class="cod-campo"><input type="text" id="dpCodigoBarras" value="${escapar(fmtCodBarras(p.codigoBarras))}" placeholder="EAN/UPC — o leitor USB digita aqui" inputmode="numeric"><button type="button" class="btn btn-claro cod-btn so-celular" onclick="abrirScanner('dpCodigoBarras')" title="Ler o código com a câmera" aria-label="Ler o código com a câmera"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg></button><button type="button" class="btn btn-claro cod-btn" onclick="codigoLojaGerar('dpCodigoBarras')" title="Gerar código da loja" aria-label="Gerar código da loja"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="btn btn-claro cod-btn" onclick="etiquetaImprimir('dpCodigoBarras', val('dpNome'))" title="Imprimir etiqueta" aria-label="Imprimir etiqueta"><svg viewBox="0 0 24 24"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg></button></div>
     </div>
     <div class="campo"><label>Nome do produto</label><input type="text" id="dpNome" value="${escapar(p.nome)}"></div>
     <div class="linha-campos">
@@ -2440,13 +2707,18 @@ function ppDados(p){
       <div class="campo"><label>Modelo (opcional)</label><input type="text" id="dpCodigo" value="${escapar(p.codigo||'')}" placeholder="Código do modelo"></div>
     </div>
     <div class="campo"><label>Categoria</label><select id="dpCategoria">${cats}</select></div>
-    <div class="campo"><label>Foto do produto (link da imagem, opcional)</label>
-      <input type="url" id="dpFoto" value="${escapar(p.foto||'')}" placeholder="https://… — aparece no visor do PDV" autocapitalize="off" spellcheck="false"></div>
     <div class="linha-campos">
       <div class="campo"><label>Preço de venda (R$)</label><input type="number" id="dpPreco" min="0" step="0.01" value="${p.preco||''}" placeholder="0,00">
 </div>
       <div class="campo"><label>Estoque mínimo</label><input type="number" id="dpMinimo" min="0" value="${p.minimo||0}">
         <div class="dica">Abaixo disso, mostra aviso de estoque baixo.</div></div>
+    </div>
+    </div>
+    <div class="dp-foto-col">
+      <div class="dp-foto so-pc${p.foto?'':' vazia'}" id="dpFotoPrevia">${p.foto ? `<img src="${escapar(p.foto)}" alt="" onerror="dpFotoErro()">` : ''}<span>Sem foto</span></div>
+      <div class="campo"><label>Foto do produto (link da imagem, opcional)</label>
+        <input type="url" id="dpFoto" value="${escapar(p.foto||'')}" placeholder="https://… — aparece no visor do PDV" autocapitalize="off" spellcheck="false" oninput="dpFotoPrevia()"></div>
+    </div>
     </div>
     <div class="rodape-modal pp-rodape">
       <button class="btn btn-vermelho" onclick="excluirProdutoId('${p.id}')">Excluir</button>
@@ -2454,6 +2726,14 @@ function ppDados(p){
       <button class="btn btn-amarelo" onclick="salvarDadosPainel()">Salvar alterações</button>
     </div>`;
 }
+/* 2.25.0: prévia grande da foto no PC, acompanhando o link digitado */
+function dpFotoPrevia(){
+  const el = document.getElementById('dpFotoPrevia'); if(!el) return;
+  const u = val('dpFoto').trim();
+  el.classList.toggle('vazia', !u); el.classList.remove('erro');
+  el.innerHTML = (u ? `<img src="${escapar(u)}" alt="" onerror="dpFotoErro()">` : '') + '<span>Sem foto</span>';
+}
+function dpFotoErro(){ const el = document.getElementById('dpFotoPrevia'); if(!el) return; el.querySelector('img')?.remove(); el.classList.add('vazia','erro'); el.querySelector('span').textContent = 'Não foi possível abrir a imagem deste link'; }
 function salvarDadosPainel(){
   const p = prod(produtoAtivo);
   const nome = val('dpNome').trim();
@@ -2461,7 +2741,7 @@ function salvarDadosPainel(){
   const precoVal = parseFloat(val('dpPreco'));
   const dados = {
     marca: val('dpMarca').trim(), nome, categoria: val('dpCategoria'),
-    codigo: val('dpCodigo').trim(), codigoBarras: val('dpCodigoBarras').trim(),
+    codigo: val('dpCodigo').trim(), codigoBarras: lerCodBarras('dpCodigoBarras'),
     preco: isNaN(precoVal) ? 0 : precoVal,
     minimo: parseInt(val('dpMinimo'))||0
   };
@@ -2806,7 +3086,7 @@ function hxMultiOpcoes(campo){
     ['venda','Venda'], ['pendente','Pendente'], ...(caixa ? [] : [['aquisicao','Aquisição'], ['inicial','Inventário']]),
     ['devolucao','Devolução'], ['outras','Outras saídas'] ];
   if(campo==='cat'){
-    const extras = [rotuloTipoAvulsa('servico')].filter(c=>!estado.categorias.includes(c));
+    const extras = [rotuloTipoAvulsa('servico'), rotuloTipoAvulsa('produto')].filter(c=>!estado.categorias.includes(c));   // 2.25.0: + Produto avulso
     return [...estado.categorias, ...extras].map(c=>[c,c]);
   }
   return [['especie','Espécie'],['pix','Pix'],['debito','Cartão de débito'],['credito','Cartão de crédito'],['areceber','A receber'],['outros','Outros'],['-','Não informada']];
@@ -2921,7 +3201,13 @@ function alternarPop(id, ev){
   if(ev) ev.stopPropagation();
   const el = document.getElementById(id), abrirEste = !el.classList.contains('aberto');
   fecharPops();
-  if(abrirEste) el.classList.add('aberto');
+  if(abrirEste){
+    el.classList.add('aberto');
+    // 2.25.0: popover que passaria da borda direita da tela é puxado para dentro
+    el.style.marginLeft = '';
+    const r = el.getBoundingClientRect(), sobra = r.right - (window.innerWidth - 8);
+    if(sobra>0) el.style.marginLeft = (-Math.min(sobra, Math.max(0, r.left - 8))) + 'px';
+  }
 }
 function alternarMenuPeriodo(ev){ alternarPop('hxMenuPeriodo', ev); }
 document.addEventListener('click', fecharPops);
@@ -3684,7 +3970,7 @@ const CORPO_DE = {
 };
 /* 2.23.0: nenhuma movimentação com data no futuro */
 function dataFutura(d){ if(d && d > hoje()){ toast('A data não pode ser no futuro.'); return true; } return false; }
-const DATAS_DE_MOVIMENTO = ['avData','evData','finData','compraData','eData','sData','emData'];
+const DATAS_DE_MOVIMENTO = ['avData','evData','finData','compraData','eData','sData','emData','dvData'];
 function limitarDatas(raiz){ (raiz||document).querySelectorAll('input[type=date]').forEach(el=>{ if(DATAS_DE_MOVIMENTO.includes(el.id)) el.max = hoje(); }); }
 /* Campo de busca padrão (2.24.0): lupa + campo + botão × que limpa e devolve o foco.
    O × só aparece quando há texto (CSS :placeholder-shown). Ao limpar, dispara 'input' para a tela refazer a lista. */
@@ -3695,6 +3981,22 @@ document.addEventListener('click', e=>{
   const b = e.target.closest('.busca-x'); if(!b) return;
   const inp = b.parentNode.querySelector('input'); if(!inp) return;
   inp.value = ''; inp.dispatchEvent(new Event('input', {bubbles:true})); inp.focus();
+});
+/* ----- Código de barras com máscara (2.25.0) -----
+   Código de 13 dígitos (EAN-13) aparece como "0 000000 000000". Outros tamanhos e códigos com letras ficam como estão.
+   O valor é sempre gravado sem os espaços (lerCodBarras). */
+function fmtCodBarras(v){
+  const t = String(v||''), d = t.replace(/\s/g,'');
+  return /^\d{13}$/.test(d) ? `${d[0]} ${d.slice(1,7)} ${d.slice(7)}` : t;
+}
+function lerCodBarras(id){ const t = val(id).trim(); return /^[\d\s]+$/.test(t) ? t.replace(/\s/g,'') : t; }
+const CODBAR_CAMPO = el=> !!el && (['pCodigoBarras','dpCodigoBarras','svCodigo'].includes(el.id) || /^lc_cb_/.test(el.id));
+document.addEventListener('input', e=>{
+  const el = e.target; if(!CODBAR_CAMPO(el)) return;
+  const t = el.value;
+  if(!/^[\d\s]+$/.test(t)) return;   // código com letras: fica como foi lido
+  const d = t.replace(/\s/g,''), novo = /^\d{13}$/.test(d) ? fmtCodBarras(d) : d;
+  if(novo!==t){ el.value = novo; try{ el.setSelectionRange(novo.length, novo.length); }catch(err){} }
 });
 /* Miniatura da foto (Estoque e Serviços, 2.24.0). Sem foto: quadradinho tracejado, para alinhar os nomes e mostrar o que falta */
 function miniFoto(foto){
@@ -3709,6 +4011,7 @@ function abrir(id){
   el.classList.add('aberto'); modalFotografar(id);
 }
 function fechar(id){
+  if(id==='modalFinalizar' && trocaModal) trocaRestaurar();   // 2.25.0: volta a venda do PDV que estava guardada
   document.getElementById(id).classList.remove('aberto');
   document.getElementById(id).style.zIndex = '';
   delete modalFotos[id];
@@ -3723,6 +4026,7 @@ function fechar(id){
 const MODAIS_SEM_RASCUNHO = new Set(['modalInfo','modalLog','modalAviso','modalScanner','modalAcoes','modalPeriodo','modalConfirma','modalSenha',
   'modalAlerta','modalParear','modalConectarCodigo','modalFinalizar','modalKit','modalDesconto','modalCategorias']);
 const RASCUNHO_EXTRA = {
+  modalDevolucao: ()=>dv ? [dv.linhas, dv.itens, dv.fase] : null,
   modalCombo: ()=>[cbTipo, cbDescTipoSel, cbRascunho, cbEtapas],
   modalEditarVenda: ()=>ev ? [ev.linhas, ev.pagamento, ev.pagamentos] : null,
   modalAvulsa: ()=>[avTipoSel, avPagSel],
@@ -3963,12 +4267,16 @@ function alertaEstado(p){
   const a = p.alerta; if(!a) return 'ativo';
   const est = estoqueDe(p);
   if(est > (a.est ?? -Infinity)) return 'ativo';
-  if(a.estado==='lido') return (est<=0 && a.est>0) ? 'ativo' : 'lido';
+  // 2.25.0: houve reposição depois da escolha (mesmo que o estoque já tenha caído de novo) → o alerta volta
+  if(a.ent!=null && totalEntradas(p) > a.ent) return 'ativo';
+  if(est<=0 && a.est>0) return 'ativo';   // era "estoque baixo" e esgotou: situação nova
+  if(a.estado==='lido') return 'ativo';   // "Marcar como lido" saiu na 2.25.0
   if(a.estado==='adiado') return a.ate && hoje() >= a.ate ? 'ativo' : 'adiado';
   if(a.estado==='dispensado') return 'dispensado';
   return 'ativo';
 }
 /* Só os que pedem atenção agora (contam no sininho) */
+function totalEntradas(p){ return entradas(p).reduce((s,m)=>s+(m.qtd||0),0); }
 function produtosEstoqueBaixo(){ return produtosAbaixoMinimo().filter(p=>alertaEstado(p)==='ativo'); }
 
 let alertaPid = null;
@@ -3983,13 +4291,15 @@ function alertaMarcar(estadoNovo, dias){
   const p = prod(alertaPid); if(!p) return;
   if(!estadoNovo) delete p.alerta;
   else{
-    p.alerta = { estado:estadoNovo, est:estoqueDe(p) };
+    p.alerta = { estado:estadoNovo, est:estoqueDe(p), ent:totalEntradas(p) };
     if(dias){ const d = dataDe(hoje()); d.setDate(d.getDate()+dias); p.alerta.ate = isoDe(d); }
   }
   salvar(); fechar('modalAlerta'); atualizarAlertas();
-  toast(!estadoNovo ? 'O alerta voltou para a lista.' : estadoNovo==='lido' ? 'Marcado como lido.'
-    : estadoNovo==='adiado' ? `Vamos lembrar em ${dias} dia(s).` : 'Alerta dispensado até o estoque ser reposto.');
+  toast(!estadoNovo ? 'O alerta voltou para a lista.'
+    : estadoNovo==='adiado' ? `Vamos lembrar em ${dias} dia(s).` : 'Alerta dispensado. Ele volta se o produto for reposto e baixar de novo.');
 }
+/* 2.25.0: arquivar direto pelo alerta (produto que não vai mais ser vendido: sem alertas até desarquivar) */
+function alertaArquivar(){ const id = alertaPid; fechar('modalAlerta'); arquivarProduto(id, true); }
 function alertaRestaurar(pid){ alertaPid = pid; alertaMarcar(null); }
 function recebimentosPendentes(){
   const lista = [];
@@ -4013,7 +4323,7 @@ function atualizarAlertas(){
 function renderAlertas(){
   const abaixo = produtosAbaixoMinimo();
   const baixos = abaixo.filter(p=>alertaEstado(p)==='ativo');
-  const lidos = abaixo.filter(p=>alertaEstado(p)==='lido');
+  const lidos = [];   // "Marcar como lido" saiu na 2.25.0
   const ocultos = abaixo.filter(p=>['adiado','dispensado'].includes(alertaEstado(p)));
   const pend = recebimentosPendentes();
   const totalPend = pend.reduce((s,x)=>s + x.m.qtd*(x.p.preco||0), 0);
@@ -4022,19 +4332,20 @@ function renderAlertas(){
   // o número do bloco é de produtos abaixo do mínimo, mesmo com o alerta lido, adiado ou dispensado
   const silenciados = abaixo.length - baixos.length;
   const blocoBaixo = `<div class="ini-bloco baixo">
-    <div class="ini-cab"><div><h3>Estoque baixo</h3><small>${abaixo.length} produto(s) abaixo do mínimo${silenciados ? `: ${baixos.length} com alerta ativo, ${silenciados} lido(s), adiado(s) ou dispensado(s)` : ''}</small></div>
+    <div class="ini-cab"><div><h3>Estoque baixo</h3><small>${abaixo.length} produto(s) abaixo do mínimo${silenciados ? `: ${baixos.length} com alerta ativo, ${silenciados} adiado(s) ou dispensado(s)` : ''}</small></div>
       <span class="ini-qtd">${abaixo.length}</span></div>
     ${baixos.length || lidos.length ? [...baixos, ...lidos].map(p=>{ const est = estoqueDe(p), lido = alertaEstado(p)==='lido'; return `
       <div class="ini-item${lido?' lido':''}">
-        <div class="nome">${escapar(p.nome)}${lido?' <span class="ini-tag">Lido</span>':''}<small>${p.marca?escapar(p.marca)+' · ':''}mínimo ${p.minimo||0} un.</small></div>
-        <div class="val" style="color:${est<=0?'var(--vermelho)':'inherit'}">${est} un.<small>${est<=0?'esgotado':'em estoque'}</small></div>
+        <span class="so-pc ini-foto">${miniFoto(p.foto)}</span>
+        <div class="nome">${escapar(p.nome)}<small>${p.marca?escapar(p.marca)+' · ':''}mínimo ${p.minimo||0} un.</small></div>
+        <div class="val" style="color:${est<=0?'var(--vermelho)':'inherit'}">${est<=0 ? '<span class="badge-baixo">Esgotado</span>' : `${est} un.<small>em estoque</small>`}</div>
         <button class="btn btn-amarelo btn-mini so-gerente" onclick="abrirRegistroEntrada('${p.id}')">+ Entrada</button>
-        <button class="ini-mais nao-consulta" onclick="abrirOpcoesAlerta('${p.id}')" title="Marcar como lido, lembrar depois ou dispensar" aria-label="Opções do alerta">⋯</button>
+        <button class="ini-mais nao-consulta" onclick="abrirOpcoesAlerta('${p.id}')" title="Lembrar depois, dispensar ou arquivar" aria-label="Opções do alerta">⋯</button>
       </div>`; }).join('') : `<div class="ini-vazio">Nenhum alerta ativo agora, mas ${ocultos.length} produto(s) continua(m) abaixo do mínimo, com o alerta adiado ou dispensado (veja abaixo).</div>`}
     ${ocultos.length ? `<details class="ini-ocultos"><summary>${ocultos.length} alerta(s) adiado(s) ou dispensado(s)</summary>
       ${ocultos.map(p=>{ const a = p.alerta; return `
       <div class="ini-item">
-        <div class="nome">${escapar(p.nome)}<small>${a.estado==='adiado' ? `lembrete em ${fmtData(a.ate)}` : 'dispensado até o estoque ser reposto'} · ${estoqueDe(p)} un.</small></div>
+        <div class="nome">${escapar(p.nome)}<small>${a.estado==='adiado' ? `lembrete em ${fmtData(a.ate)}` : 'dispensado: volta se for reposto e baixar de novo'} · ${estoqueDe(p)<=0 ? 'esgotado' : estoqueDe(p)+' un.'}</small></div>
         <button class="btn btn-claro btn-mini nao-consulta" onclick="alertaRestaurar('${p.id}')">Mostrar de novo</button>
       </div>`; }).join('')}</details>` : ''}
   </div>`;
@@ -4293,6 +4604,8 @@ function renderDesempenho(){
     </div>
     ${dsBlocoAquisicoes(fat, lucro, aqs)}
     ${dsBlocoVendas(vendas, umDia)}
+    ${(()=>{ const pg = dsBlocoPagamentos(vendas), dc = dsBlocoDescontos(vendas);   // 2.25.0: Descontos pequeno, à direita das Formas de pagamento
+      return dc ? `<div class="ds-grade ds-grade-pd">${pg}${dc}</div>` : pg; })()}
     ${umDia ? '' : `<div class="ds-grade">
       ${dsBlocoSemana(vendas, de, ate)}
       ${dsBlocoMelhoresDatas(vendas)}
@@ -4302,10 +4615,9 @@ function renderDesempenho(){
       ${dsBlocoCategorias(vendas)}
     </div>
     <div class="ds-grade">
-      ${dsBlocoPagamentos(vendas)}
       ${dsBlocoHorarios(vendas)}
+      ${dsBlocoCatHora(vendas)}
     </div>
-    ${dsBlocoDescontos(vendas)}
     ${dsBlocoParados()}`;
   ligarTooltips(cont);
   ligarCrosshair();
@@ -4474,6 +4786,37 @@ function dsBlocoHorarios(vendas){
   </div>`;
 }
 
+/* ----- Categorias × horário (2.25.0): em que hora cada categoria vende mais. Mapa de calor de um tom só
+   (mais escuro = mais vendas); passar o mouse/tocar mostra vendas, faturamento e unidades. ----- */
+function dsBlocoCatHora(vendas){
+  const porCat = {}, horas = new Set();
+  vendas.forEach(v=>{
+    if(v.devolucao || v.ajuste) return;
+    const h = parseInt((v.m.hora||'').slice(0,2)); if(isNaN(h)) return;
+    const c = v.p.categoria || 'Sem categoria';
+    const g = porCat[c] = porCat[c] || { c, fat:0, h:{} };
+    g.fat += v.receita; horas.add(h);
+    const x = g.h[h] = g.h[h] || { vendas:new Set(), fat:0, qtd:0, qtdS:0 };
+    x.vendas.add(v.m.vendaId || v.m.id); x.fat += v.receita; x.qtd += v.qtd; x.qtdS += v.qtdS;
+  });
+  const cats = Object.values(porCat).sort((a,b)=>b.fat-a.fat).slice(0,6);
+  if(!cats.length || !horas.size) return '';
+  const hs = [...horas], hMin = Math.min(...hs), hMax = Math.max(...hs), cols = [];
+  for(let h=hMin; h<=hMax; h++) cols.push(h);
+  let max = 1; cats.forEach(g=>cols.forEach(h=>{ const x = g.h[h]; if(x) max = Math.max(max, x.vendas.size); }));
+  const passo = n=> n<=0 ? 0 : Math.min(5, Math.ceil(n/max*5));   // 5 tons do mesmo azul
+  const faixa = h=>`${String(h).padStart(2,'0')}h às ${String((h+1)%24).padStart(2,'0')}h`;
+  return `<div class="ds-card">
+    <div class="ds-cab"><div><h3>Categorias × horário</h3><small>Vendas de cada categoria por faixa de 1 hora${cats.length<Object.keys(porCat).length ? ` · as ${cats.length} categorias que mais faturaram` : ''}</small></div></div>
+    <div class="ds-ch-rolar"><div class="ds-ch" style="grid-template-columns:minmax(96px,auto) repeat(${cols.length}, minmax(26px,1fr))">
+      <span></span>${cols.map(h=>`<span class="ds-ch-h">${String(h).padStart(2,'0')}h</span>`).join('')}
+      ${cats.map(g=>`<span class="ds-ch-cat" title="${escapar(g.c)}">${escapar(g.c)}</span>${cols.map(h=>{ const x = g.h[h], n = x ? x.vendas.size : 0, t = passo(n);
+        return `<span class="ds-ch-cel t${t}"${n ? ` data-tip="<b>${escapar(g.c)} · ${faixa(h)}</b><span>Vendas <em>${n}</em></span><span>Faturamento <em>${fmtBRL(x.fat)}</em></span><span class='ds-tip-sec'>${fmtQtd(x)}</span>"` : ''}>${n || ''}</span>`; }).join('')}`).join('')}
+    </div></div>
+    <div class="ds-ch-leg"><span>menos vendas</span>${[1,2,3,4,5].map(t=>`<i class="ds-ch-cel t${t}"></i>`).join('')}<span>mais vendas</span></div>
+  </div>`;
+}
+
 /* ----- Formas de pagamento (só registro: o app não processa pagamentos) ----- */
 function dsBlocoPagamentos(vendas){
   const g = {};
@@ -4546,15 +4889,20 @@ function dsBlocoVendas(vendas, umDia){
     ${n>MAX ? `<button class="ds-mais" onclick="dsVerVendas(${umDia?'true':'false'})">Ver todas as ${n} vendas →</button>` : ''}
   </div>`;
 }
+let dsListaUmDia = null;   // 2.25.0: a lista "todas as vendas" está aberta (para o Voltar do detalhe)
 function dsVerVendas(umDia){
   abrirInfo(`Vendas · ${rotuloDe(dsPeriodo)}`, dsVendasHtml(dsVendasGrupos, umDia));
+  dsListaUmDia = !!umDia;
 }
 function dsVendaDetalhe(i){
   const x = dsVendasGrupos[i]; if(!x) return;
   const linhas = [...x.itens].sort((a,b)=>(a.ajuste?1:0)-(b.ajuste?1:0) || b.receita-a.receita);
   const mg = x.receita ? x.lucro/x.receita*100 : NaN;
   const rot = dsVendaRotulo(x);
+  const voltar = aberto('modalInfo') && dsListaUmDia!==null ? dsListaUmDia : null;   // veio da lista completa: botão para voltar a ela
+  dsListaUmDia = null;
   abrirInfo(rot==='Vários' ? `Venda de ${fmtData(x.data).slice(0,5)}${x.hora?' às '+x.hora:''}` : rot, `
+    ${voltar!==null ? `<button type="button" class="ds-voltar" onclick="dsVerVendas(${voltar})">← Voltar para todas as vendas</button>` : ''}
     <p class="dica" style="margin:0 0 10px">${fmtData(x.data)}${x.hora?' às '+escapar(x.hora):''}${textoPagamentos(x.m)?' · '+escapar(textoPagamentos(x.m)):''}</p>
     <div class="ds-vd">
       <div class="ds-vd-cab"><span>Item</span><span>Valor</span><span>Custo</span><span>Lucro</span></div>
@@ -4577,8 +4925,8 @@ function dsBlocoDescontos(vendas){
   });
   if(desc<=0.004) return '';
   return `<div class="ds-card">
-    <div class="ds-cab"><div><h3>Descontos</h3><small>Descontos dados no período (promoções e descontos no caixa). O desempenho de cada promoção fica em Ajustes da Loja → Promoções.</small></div></div>
-    <div class="ds-tiles ds-desc-tiles">
+    <div class="ds-cab"><div><h3>Descontos</h3><small>Promoções e descontos no caixa. Cada promoção: Ajustes da Loja → Promoções.</small></div></div>
+    <div class="ds-tiles ds-desc-tiles ds-desc-compacto">
       <div class="ds-tile"><span>Total de descontos dados</span><b>${fmtBRL(desc)}</b><small>${fmtPctDs(desc/(cheio||1)*100)} do valor cheio dos produtos</small></div>
       <div class="ds-tile"><span>Vendas com desconto</span><b>${vendasCom.size} de ${vendasTodas.size}</b><small>${fmtPctDs(vendasCom.size/(vendasTodas.size||1)*100)} das vendas</small></div>
     </div>
@@ -4605,7 +4953,7 @@ function dsBlocoSemana(vendas, de, ate){
   const max = Math.max(...tot.map(t=>t.fat)) || 1;
   const melhor = tot.findIndex(t=>t.fat===max);
   return `<div class="ds-card">
-    <div class="ds-cab"><div><h3>Dias da semana</h3><small>Faturamento por dia da semana · melhor: <b>${SEMANA[melhor]}</b></small></div></div>
+    <div class="ds-cab"><div><h3>Desempenho por dia da semana</h3><small>Faturamento por dia da semana · melhor: <b>${SEMANA[melhor]}</b></small></div></div>
     <div class="ds-colunas">${tot.map((t,i)=>`
       <div class="ds-col" data-tip="<b>${SEMANA[i]}</b><span>Faturamento <em>${fmtBRL(t.fat)}</em></span><span>Média por ${SEMANA[i].toLowerCase()} <em>${fmtBRL(ocorr[i]?t.fat/ocorr[i]:0)}</em></span><span class='ds-tip-sec'>${fmtQtd(t)} · ${ocorr[i]} ${SEMANA[i].toLowerCase()}(s) no período</span>">
         <div class="ds-col-val">${i===melhor?fmtCompacto(t.fat):''}</div>
@@ -6103,7 +6451,7 @@ async function pushEnviarFila(){
   const restam = [];
   for(const n of d.fila){
     if(Date.now()-n.em >= PUSH_VALIDADE) continue;
-    try{ await syncReq('POST', '/push/enviar', { titulo:n.titulo, corpo:n.corpo, tag:n.tag, tipo:n.tipo||'', excluir:d.push||null }); }
+    try{ await syncReq('POST', '/push/enviar', { titulo:n.titulo, corpo:n.corpo, tag:`${n.tag}~${Date.now().toString(36)}`, tipo:n.tipo||'', excluir:d.push||null }); }   // 2.25.0: "~hora do envio" no fim da tag: o aparelho que estava desligado ignora aviso atrasado (sw.js)
     catch(e){ if(e.tipo==='rede') restam.push(n); }   // sem internet: tenta de novo depois; outros erros: descarta
   }
   Sync.atualizar({ fila:restam });
@@ -6348,7 +6696,7 @@ function comboIncluir(pid, sid){
 function comboRenderItens(){
   document.getElementById('cbItens').innerHTML = cbRascunho.length ? cbRascunho.map((it,i)=>{
     const p = comboItemProd(it);
-    return `<li class="cb-item"><span class="cb-item-nome">${escapar(p ? p.nome : 'Item removido')}${it.sid?'<em class="pdv-serv-tag">Serviço</em>':''}<small>${p ? fmtBRL(p.preco||0)+' cada' : ''}</small></span>
+    return `<li class="cb-item"><span class="cb-item-nome">${escapar(p ? p.nome : 'Item removido')}${it.av?'<em class="pdv-serv-tag">Avulso</em>':it.sid?'<em class="pdv-serv-tag">Serviço</em>':''}<small>${p ? fmtBRL(p.preco||0)+' cada' : ''}</small></span>
       <input type="number" min="1" value="${it.qtd}" aria-label="Quantidade" onchange="cbRascunho[${i}].qtd=Math.max(1,parseInt(this.value)||1);this.value=cbRascunho[${i}].qtd;comboPrevia()">
       <button type="button" class="pdv-ico pdv-x" onclick="cbRascunho.splice(${i},1);comboRenderItens();comboPrevia()" aria-label="Tirar do combo">×</button></li>`; }).join('')
     : '<li class="pm-vazia">Busque acima os produtos e serviços do combo.</li>';
@@ -7008,7 +7356,7 @@ function abrirServico(id){
   document.getElementById('svValor').value = sv ? sv.valor : '';
   document.getElementById('svCusto').value = sv && sv.custo>0 ? sv.custo : '';
   document.getElementById('svFoto').value = sv && sv.foto ? sv.foto : '';
-  document.getElementById('svCodigo').value = sv && sv.codigoBarras ? sv.codigoBarras : '';
+  document.getElementById('svCodigo').value = sv && sv.codigoBarras ? fmtCodBarras(sv.codigoBarras) : '';
   document.getElementById('svExcluir').style.display = sv ? '' : 'none';
   abrir('modalServico');
   setTimeout(()=>document.getElementById('svNome').focus(), 80);
@@ -7052,7 +7400,7 @@ function code128Svg(texto, altura){
 }
 /* Etiqueta pequena (50 × 30 mm): nome + código. Abre a janela de impressão. */
 function etiquetaImprimir(campoCodigo, nome){
-  const cod = val(campoCodigo).trim();
+  const cod = lerCodBarras(campoCodigo);
   if(!cod){ toast('Gere ou digite o código antes de imprimir.'); return; }
   nome = (nome || '').trim() || 'Item';
   const w = window.open('', '_blank', 'width=420,height=360');
@@ -7086,7 +7434,7 @@ function salvarServico(){
   if(!isNaN(custo) && custo>0) dados.custo = Math.round(custo*100)/100;
   const foto = val('svFoto').trim();
   if(foto){ if(!/^https?:\/\//i.test(foto)){ toast('A foto precisa ser um endereço que começa com https://'); return; } dados.foto = foto; }
-  const cod = val('svCodigo').trim();
+  const cod = lerCodBarras('svCodigo');
   if(cod){ const uso = codigoEmUso(cod, { sid:svEditando }); if(uso){ toast(`Este código já é de ${uso}.`); return; } dados.codigoBarras = cod; }
   if(svEditando){ const sv = estado.servicos.find(x=>x.id===svEditando); if(sv){ Object.assign(sv, dados); if(!dados.custo) delete sv.custo; if(!dados.foto) delete sv.foto; if(!dados.codigoBarras) delete sv.codigoBarras; } }
   else estado.servicos.push({ id:uid(), ...dados });
