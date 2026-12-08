@@ -1725,12 +1725,77 @@ body:not(.nivel-admin) .so-admin{display:none !important}   /* só o aparelho Ad
 .ev-novo{font-style:normal;font-size:14px;font-weight:700;color:var(--verde)}
 .ev-tot{font-weight:700;white-space:nowrap}
 .ev-ajuste{background:var(--amarelo-claro)}
+/* 2.26.0: coluna Custo (acesso total), item avulso com nome e tipo editáveis */
+.ev-com-custo .ev-cab,.ev-com-custo .ev-linha{grid-template-columns:minmax(0,1fr) 64px 112px 112px 96px 34px}
+.ev-nome .ev-nome-in{text-align:left;font-weight:600}
+.ev-nome .ev-tipo{margin-top:6px;height:34px;font-size:14px;font-weight:400;width:auto;max-width:100%}
+.ev-custo-fixo{color:var(--texto-sec);font-size:15px}
+.ev-avulsos{margin:10px 0 0}
+.ev-receb{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;padding:10px 12px;margin:0 0 12px;background:#E5F2E6;border-left:4px solid var(--verde);font-size:15px}
+.ev-receb.pend{background:var(--amarelo-claro);border-left-color:#C99A00}
 @media(max-width:560px){
   .ev-cab{display:none}
-  .ev-linha{grid-template-columns:64px minmax(0,1fr) 34px;row-gap:6px}
+  .ev-linha,.ev-com-custo .ev-linha{grid-template-columns:64px minmax(0,1fr) 34px;row-gap:6px}
   .ev-linha .ev-nome{grid-column:1 / -1}
   .ev-linha .ev-tot{grid-column:2;grid-row:3}
+  .ev-com-custo .ev-linha{grid-template-columns:64px minmax(0,1fr) minmax(0,1fr) 34px}
+  .ev-com-custo .ev-linha .ev-tot{grid-column:2 / span 2;grid-row:3}
+  .ev-com-custo .ev-linha .pdv-x{grid-column:4;grid-row:2}
 }
+/* Receber pagamento pendente (2.26.0) */
+.rc-resumo b{display:block;font-size:16px}
+.rc-resumo small{display:block;color:var(--texto-sec);font-size:14px;margin-top:2px}
+.rc-valor{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;margin:12px 0 0;background:var(--amarelo-claro);font-size:15px}
+.rc-valor b{font-family:var(--display);font-size:22px}
+.rc-valor[hidden]{display:none}
+.ini-bloco.receber .ini-cab{border-top:4px solid #C99A00}
+.ini-bloco.conferir .ini-cab{border-top:4px solid var(--preto)}
+.ini-bloco.conferir .ini-qtd{background:#EFEDE6}
+/* Histórico: fiado (2.26.0) */
+.hx-valor small.hx-rec-em{color:var(--verde)}
+.hx-saldo b.pend,.hx-rodape b.pend{color:#8A6D00}
+.hx-recebido .hx-prod small{text-transform:none;letter-spacing:0}
+.hx-destaque{animation:hx-destaque 2.2s ease-out}
+@keyframes hx-destaque{0%,35%{background:var(--amarelo)}100%{background:transparent}}
+/* Histórico: rodapé do período (fixo embaixo da lista; segue os filtros; some com o "olho") */
+.hx-rodape{
+  flex-shrink:0;display:flex;align-items:center;flex-wrap:wrap;gap:4px 20px;
+  background:var(--preto);color:#C9C7BE;border-radius:0 0 12px 12px;padding:10px 96px 10px 16px;font-size:14px;
+}
+.hx-rodape[hidden]{display:none}
+.hx-rodape span{display:inline-flex;align-items:baseline;gap:8px;white-space:nowrap}
+.hx-rodape b{font-family:var(--corpo);font-size:15px;color:#fff}
+.hx-rodape b.pos{color:#7CCB85}
+.hx-rodape b.neg{color:#FF8A80}
+.hx-rodape b.pend{color:var(--amarelo)}
+.hx-rodape .hx-rod-per{color:#fff;font-weight:600;margin-right:auto}
+.hx-rodape .hx-rod-saldo b{font-size:17px}
+.hx-lista:has(+ .hx-rodape:not([hidden])){border-radius:0;padding-bottom:12px}
+@media(max-width:900px){   /* celular/tablet: o ⊕ sobe para não cobrir o rodapé */
+  .hx-rodape{padding-right:16px}
+  body.modo-historico:has(#hxRodape:not([hidden])) .fab{bottom:146px}
+  body.modo-historico:has(#hxRodape:not([hidden])) .fab-menu{bottom:214px}
+}
+@media(max-width:620px){
+  .hx-rodape{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;padding:8px 12px}
+  .hx-rodape .hx-rod-per{display:none}
+  .hx-rodape span{justify-content:space-between;gap:6px}
+  .hx-rodape .hx-rod-saldo b{font-size:15px}
+}
+/* Métricas: Calendário (2.26.0) */
+.ds-cal{display:flex;flex-wrap:wrap;gap:16px 22px}
+.ds-cal-nome{font-size:14px;font-weight:600;margin-bottom:4px}
+.ds-cal-grade{display:grid;grid-template-columns:repeat(7,20px);gap:3px}
+.ds-cal-sem{font-size:14px;color:var(--texto-sec);text-align:center;line-height:1.2}
+.ds-cal .ds-ch-cel{min-width:0;height:20px;border-radius:3px}
+.ds-cal-fora{height:20px;border-radius:3px;background:#F7F6F2}
+.ds-cal .ds-ch-cel.hoje{outline:2px solid var(--preto);outline-offset:-2px}
+.ds-cal.grande .ds-cal-mes{flex:1 1 auto;max-width:620px}
+.ds-cal.grande .ds-cal-grade{grid-template-columns:repeat(7,minmax(36px,1fr));gap:4px}
+.ds-cal.grande .ds-ch-cel,.ds-cal.grande .ds-cal-fora{height:44px;border-radius:4px}
+.ds-cal.grande .ds-cal-fora{display:grid;place-items:center;font-size:14px;color:#B9B6AC}
+.ds-areceber b.pend{color:#8A6D00}
+.ds-areceber .ds-mais{margin-top:12px}
 
 /* Métricas → Vendas */
 .ds-vendas{display:flex;flex-direction:column;border-top:1px solid var(--borda)}
@@ -2243,16 +2308,12 @@ input.pag-outro{width:100%;padding:10px 12px;border:1px solid var(--borda);borde
 .ds-grade.ds-grade-pd{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 @media(max-width:900px){ .ds-grade.ds-grade-pd{grid-template-columns:1fr} }
 .ds-desc-compacto{grid-template-columns:1fr !important;gap:10px}
-/* Métricas: Categorias × horário (mapa de calor de um tom só) */
-.ds-ch-rolar{overflow-x:auto;padding-bottom:4px}
-.ds-ch{display:grid;gap:2px;min-width:max-content;font-size:14px}
-.ds-ch-h{text-align:center;color:var(--texto-sec);font-size:14px;padding-bottom:4px}
-.ds-ch-cat{padding-right:10px;align-self:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
+/* Métricas: tons de azul do Calendário (2.26.0; antes, do mapa Categorias × horário) */
 .ds-ch-cel{display:grid;place-items:center;height:32px;border-radius:4px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--texto)}
 .ds-ch-cel.t0{background:#F1EFE9}
 .ds-ch-cel.t1{background:#D6E6F8}
 .ds-ch-cel.t2{background:#A9CBF0}
-.ds-ch-cel.t3{background:#6FA6E4;color:#fff}
+.ds-ch-cel.t3{background:#6FA6E4;color:var(--texto)}
 .ds-ch-cel.t4{background:#2a78d6;color:#fff}
 .ds-ch-cel.t5{background:#17508f;color:#fff}
 .ds-ch-cel[data-tip]{cursor:default}
@@ -2260,5 +2321,15 @@ input.pag-outro{width:100%;padding:10px 12px;border:1px solid var(--borda);borde
 .ds-ch-leg i{width:22px;height:12px;border-radius:3px}
 .ds-ch-leg span:first-child{margin-right:4px}
 .ds-ch-leg span:last-child{margin-left:4px}
-.ds-ch-cat,.ds-ch>span:first-child{position:sticky;left:0;z-index:1;background:var(--card)}
-.ds-ch-cel{min-width:26px}
+/* Aparelhos conectados: Permissões à esquerda de Remover (2.26.0) */
+.ap-botoes{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pe-nivel{margin:0 0 12px;font-size:15px}
+.pe-sub{font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--texto-sec);margin:12px 0 6px}
+.pe-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.pe-lista li{position:relative;padding-left:24px}
+.pe-lista li::before{position:absolute;left:0;top:0;font-weight:700}
+.pe-lista.sim li::before{content:'✓';color:var(--verde)}
+.pe-lista.nao li::before{content:'×';color:var(--vermelho)}
+/* Métricas: Categorias × horário (2.26.0, lista com o horário de pico) */
+.ds-ch-lista .ds-rank-topo>span{white-space:normal}
+.ds-ch-pico{font-style:normal;font-weight:400;color:var(--texto-sec)}

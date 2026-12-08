@@ -29,7 +29,7 @@ Expansão para outras lojas (anotado em 02/12/2026):
 - **Vale-compra (ou vale-troca)**: código de barras de uso único com um valor, impresso em etiqueta para entregar ao cliente. Serve para a sobra de uma troca e para promoções, como sorteios de vale-compra na loja. No PDV, é bipado como forma de pagamento e deixa de valer depois de usado.
 - **Backup automático no Google Drive** (Google Apps Script): cópia diária ou semanal dos dados de cada loja numa pasta do Drive, com limpeza dos arquivos antigos e aviso por e-mail em caso de falha. Já pensado para várias lojas.
 - **Numeração das vendas**: cada venda com um número curto (ex.: 2612-014), para achar uma venda no Histórico, citar num recibo e ligar troca e fiado à venda original.
-- **Fiado (A receber) num fluxo só**: um "Receber" único no sino para dar baixa nas vendas pendentes, identificado pelo número da venda. Falta decidir com o gerente se o "A receber" conta no faturamento antes de ser pago.
+- **Movimentação avulsa pelo PDV**: talvez o botão "Nova movimentação avulsa" do Histórico deixe de existir e tudo (produto avulso e serviço) passe a ser feito no PDV.
 - **Manual do usuário em linguagem simples**: guia passo a passo das telas e tarefas do dia a dia (vender, trocar, registrar compra, fechar o caixa). Fica para quando as funções estiverem estáveis, para o manual não ficar desatualizado logo.
 - **Rever Combos e Kits**: o gerente gostou mais do jeito do *combo avulso* (nome, itens e valor total). Pode ser que o cadastro de Combos e Kits em Ajustes da Loja passe a funcionar assim.
 
@@ -42,6 +42,61 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 - Emissão/registro de recibo fiscal.
 - Registro de despesas da loja (aluguel, energia, internet, funcionários, compra de insumos etc.).
 - Apuração de lucro da operação (entender se o negócio dá lucro de fato).
+
+---
+
+## [2.26.0] - 2026-12-07
+
+### Adicionado
+
+- **Editar venda (a venda inteira é a unidade):**
+  - Qualquer toque, simples ou longo, num item de venda do Histórico abre **"Editar venda"**. Não existe mais edição item a item de uma venda.
+  - O Gerente edita direto; Administrador e Caixa, com a **senha do gerente**.
+  - **Data e hora** da venda podem ser mudadas.
+  - **Produto avulso e Serviço** com o rótulo certo, nome editável e seletor de tipo. Botões **+ Produto avulso** e **+ Serviço avulso**.
+  - **Pagar com duas formas de pagamento.**
+  - Preço diferente do cadastro fica registrado como **desconto ou acréscimo** (aparece nas Métricas).
+  - Coluna **Custo un.** (só acesso total): editável em produto avulso e serviço; nos produtos do estoque mostra o custo do lote (só leitura).
+  - Botão **Excluir venda**.
+  - Venda paga mostra "Recebida em …" com **Desfazer recebimento** (Gerente).
+  - Métricas → detalhe de uma venda: atalho **Editar venda**.
+- **Fiado (A receber) num fluxo só:**
+  - O fiado é feito só no PDV, com a forma **"A receber"** (a venda inteira ou uma parte, em venda paga com duas formas). O estoque sai no dia da venda.
+  - **Sino → Pagamentos pendentes**: cada venda pendente com o botão **Receber** (só o Gerente). Ele escolhe a forma real (Espécie, Pix, cartões ou Outros) e a data e hora do recebimento (sem datas futuras). O valor é sempre o total pendente, sem pagamento parcial. A venda original não é alterada: o recebimento fica guardado à parte.
+  - Saídas antigas com o motivo "A receber" aparecem na mesma lista, com o mesmo Receber (o valor recebido é informado).
+  - O dinheiro conta (faturamento, lucro, saldo e forma de pagamento) **no dia em que entra**. Numa venda dividida, a parte paga conta no dia da venda.
+  - **Histórico:** no dia do recebimento, uma linha **"Recebido"** (ex.: "Venda de 27/11 (2 itens) · Pix · +R$ 27"); tocar nela leva à venda original. A venda fica com o selo **Pendente** até ser paga e depois aparece como Venda, com "recebida em …".
+  - **Rodapé do dia:** "Pendências R$ xx" à direita do saldo no dia da venda (não somadas) e "Pendências +R$ xx" no dia do recebimento (somadas ao saldo).
+  - **Métricas:** novo cartão **A receber** (total, quantas vendas e a mais antiga). Só aparece se houver pelo menos R$ 0,01 pendente.
+  - **Excel e Copiar:** a venda pendente fica marcada e o recebimento é uma linha própria. No Excel, o valor, o custo e o lucro de cada linha são o que contou naquele dia.
+  - Filtro **Tipo → Recebido** no Histórico.
+- **Faxina (uma vez):** no sino, **Vendas para conferir** (só o Gerente) lista as vendas "quebradas" por edições antigas (itens da mesma venda com data, hora ou pagamento diferentes). Abrir, conferir e salvar deixa a venda inteira de novo.
+- **Histórico → rodapé do período:** fixo embaixo da lista, com Entradas, Saídas, Saldo do período ("Saldo no dia" quando o período é um dia) e Pendências. Segue os filtros ativos. No celular fica acima da barra de navegação (o ⊕ sobe um pouco). Com o "olho" fechado, o rodapé some inteiro.
+- **Métricas → Calendário** (logo depois de Desempenho): cada dia colorido pelo número de vendas, em 5 tons de azul; passar o mouse ou tocar mostra vendas e faturamento (e o lucro, só para acesso total). Mês: um calendário grande. Ano ou período longo: mini calendários lado a lado. Semana e dia: não aparece.
+- **Sistema → Aparelhos conectados:** botão **Permissões** à esquerda de "Remover", com uma janela que explica o que cada nível pode e não pode fazer.
+
+### Alterado
+
+- **Movimentação avulsa:**
+  - O ⊕ do Histórico só **cria** ("Nova movimentação avulsa"), numa janela igual à "Editar venda": tabela de itens com a coluna Custo, vários itens e serviços do cadastro (produtos do estoque continuam pelo PDV).
+  - Dica: "Para movimentações únicas sem cadastro em estoque / sistema."
+  - Toda movimentação avulsa agora é uma **venda** (as antigas foram convertidas sozinhas) e é editada pela "Editar venda".
+- **Troca:** tocar mostra só **Desfazer troca** (apaga o bloco inteiro; Gerente direto, outros com a senha do gerente).
+- **Rodapé do Histórico:** a troca conta pelo **valor líquido**: diferença paga pelo cliente = Entrada; troco = Saída; troca elas por elas = nada.
+- **Toque longo** continua só para o que não é venda (compras, inventário e saídas manuais).
+- **Métricas → Categorias × horário** virou uma lista simples com o horário de pico de cada categoria (ex.: "Fones · pico entre 10h e 11h · 4 vendas").
+- **Sistema**, nesta ordem: Modo Faz-de-Conta · Nível de acesso · Notificações de venda · Leitor de Pix (só no celular) · Aparelhos conectados · Sincronização na nuvem e Backup · Senha do gerente / do administrador.
+  - **Modo Faz-de-Conta** saiu de Ajustes da Loja e é o primeiro bloco do Sistema.
+  - **Sincronização e Backup** viraram um bloco só, com os botões Sincronizar, Baixar backup, Restaurar backup, Cópias diárias e Desconectar.
+  - **Cópias diárias** abrem numa janela, com um botão de baixar em cada dia.
+  - O bloco **Leitor de Pix (Android)** não aparece no PC.
+- **Ajustes da Loja:** **Pix recebidos** é o primeiro bloco.
+
+### Removido
+
+- Janela "Editar movimentação avulsa" (a edição é pela "Editar venda").
+- Motivo **"A receber"** em Registrar saída e na edição de saídas (os registros antigos continuam aparecendo e são recebidos pelo sino).
+- Janela antiga "Recebimentos pendentes" do Estoque (o botão agora abre o Receber, só para o Gerente).
 
 ---
 
