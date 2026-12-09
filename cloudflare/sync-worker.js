@@ -41,7 +41,7 @@
    Aparelhos conectados (2.11.0):
      Toda chamada pode levar ?ap=<id do aparelho>&apn=<nome>. O Worker registra o aparelho e a hora do
      último acesso. Aparelho removido recebe 403 { erro:'revogado' } e o app desconecta sozinho.
-     GET    /aparelhos       lista os aparelhos (id, nome, criado, último acesso, nível, tem push)
+     GET    /aparelhos       lista os aparelhos (id, nome, criado, último acesso, nível, tem push, pai: o celular do Leitor de Pix — 2.21.0)
      DELETE /aparelhos/{id}  remove o aparelho (e as notificações dele)
      PATCH  /aparelhos/{id}  muda o nível de um aparelho conectado pelo QR: { nivel }
      Níveis (2.15.0): Gerente > Administrador > Caixa > Só consulta. Gerente e Administrador veem e
@@ -200,11 +200,11 @@ export default {
       if (req.method === 'GET' && caminho === '/aparelhos') {
         if (!total) return soTotal();
         const { results } = await env.DB.prepare(
-          'SELECT a.id, a.nome, a.criado_em, a.visto_em, a.nivel, a.chave_hash IS NOT NULL AS pareado, ' +
+          'SELECT a.id, a.nome, a.criado_em, a.visto_em, a.nivel, a.pai, a.chave_hash IS NOT NULL AS pareado, ' +
           '(SELECT COUNT(*) FROM push_inscricoes p WHERE p.aparelho_id = a.id) AS push ' +
           'FROM aparelhos a WHERE a.revogado = 0 ORDER BY a.visto_em DESC'
         ).all();
-        return responder(200, { aparelhos: results.map(a => ({ id: a.id, nome: a.nome, criadoEm: a.criado_em, vistoEm: a.visto_em, nivel: a.pareado ? nivelNormal(a.nivel) : 'gerente', pareado: !!a.pareado, push: a.push > 0, atual: a.id === apId })) });
+        return responder(200, { aparelhos: results.map(a => ({ id: a.id, nome: a.nome, criadoEm: a.criado_em, vistoEm: a.visto_em, nivel: a.pareado ? nivelNormal(a.nivel) : 'gerente', pareado: !!a.pareado, push: a.push > 0, atual: a.id === apId, pai: a.pai || null })) });
       }
       const ma = caminho.match(/^\/aparelhos\/([A-Za-z0-9_-]{4,64})$/);
       if (ma && (req.method === 'DELETE' || req.method === 'PATCH') && !total) return soTotal();
@@ -254,8 +254,10 @@ export default {
         }
         if (!codigo) return responder(503, { erro: 'pareamento', mensagem: 'Tente gerar o código de novo.' });
         const expira = agora + PAREAMENTO_MIN * 60000;
-        await env.DB.prepare('INSERT INTO pareamentos (codigo, nivel, expira_em, criado_por, usado, falhas) VALUES (?, ?, ?, ?, 0, 0)')
-          .bind(codigo, nivelNovo, expira, apOk ? apId : null).run();
+        // 2.21.0: "Ligar o leitor de Pix neste celular" — o leitor fica ligado (filho) ao aparelho que pediu o código
+        const vincular = nivelNovo === 'leitor' && corpo.nesteAparelho === true && apOk ? 1 : 0;
+        await env.DB.prepare('INSERT INTO pareamentos (codigo, nivel, expira_em, criado_por, usado, falhas, vincular) VALUES (?, ?, ?, ?, 0, 0, ?)')
+          .bind(codigo, nivelNovo, expira, apOk ? apId : null, vincular).run();
         await logEvento(env.DB, { ...quem, tipo: 'seguranca', acao: 'Código de conexão gerado', detalhe: `Para um aparelho ${NOME_NIVEL[nivelNovo]} (vale 2 minutos)` });
         return responder(200, { ok: true, codigo, nivel: nivelNovo, expiraEm: new Date(expira).toISOString(), validadeSeg: PAREAMENTO_MIN * 60 });
       }
@@ -517,6 +519,7 @@ async function prepararTabelas(db) {
   try { await db.prepare('ALTER TABLE push_inscricoes ADD COLUMN aparelho_id TEXT').run(); } catch (e) { /* a coluna já existe */ }
   // 2.14.0: chave própria de cada aparelho conectado pelo QR (só o resumo SHA-256) e códigos de pareamento
   try { await db.prepare('ALTER TABLE aparelhos ADD COLUMN chave_hash TEXT').run(); } catch (e) { /* a coluna já existe */ }
+  // 2.21.0: o Leitor de Pix ligado pelo próprio celular fica "filho" dele na lista de aparelhos
   await db.batch([
     db.prepare('CREATE TABLE IF NOT EXISTS pareamentos (codigo TEXT PRIMARY KEY, nivel TEXT NOT NULL, expira_em INTEGER NOT NULL, criado_por TEXT, usado INTEGER DEFAULT 0, falhas INTEGER DEFAULT 0)'),
     db.prepare('CREATE INDEX IF NOT EXISTS aparelhos_chave ON aparelhos (chave_hash)'),
@@ -529,6 +532,8 @@ async function prepararTabelas(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS pix (id TEXT PRIMARY KEY, quando TEXT NOT NULL, recebido TEXT, valor REAL NOT NULL, origem TEXT, pacote TEXT, aparelho_id TEXT, aparelho_nome TEXT, status TEXT NOT NULL, venda_id TEXT, resolvido_por TEXT, resolvido_em TEXT)'),
     db.prepare('CREATE INDEX IF NOT EXISTS pix_quando ON pix (quando)')
   ]);
+  try { await db.prepare('ALTER TABLE aparelhos ADD COLUMN pai TEXT').run(); } catch (e) { /* a coluna já existe */ }
+  try { await db.prepare('ALTER TABLE pareamentos ADD COLUMN vincular INTEGER DEFAULT 0').run(); } catch (e) { /* a coluna já existe */ }
   // 2.15.0: o "Gerente" conectado pelo QR na 2.14.0 vira Administrador (uma vez só). Quem usa a SENHA_SYNC continua Gerente.
   const migrado = await db.prepare("SELECT valor FROM meta WHERE chave = 'niveis'").first();
   if (!migrado) {
@@ -551,7 +556,7 @@ async function usarPareamento(req, db, responder, logEvento) {
   if (!/^[A-Za-z0-9_-]{4,64}$/.test(apId)) return responder(400, { erro: 'dados', mensagem: 'Identificação do aparelho inválida.' });
   const agora = Date.now();
   const p = codigo.length === 6
-    ? await db.prepare('SELECT codigo, nivel FROM pareamentos WHERE codigo = ? AND usado = 0 AND expira_em >= ? AND falhas < ?').bind(codigo, agora, PAREAMENTO_TENTATIVAS).first()
+    ? await db.prepare('SELECT codigo, nivel, criado_por, vincular FROM pareamentos WHERE codigo = ? AND usado = 0 AND expira_em >= ? AND falhas < ?').bind(codigo, agora, PAREAMENTO_TENTATIVAS).first()
     : null;
   if (!p) {
     // erro conta para todos os códigos abertos: depois de 10, nenhum vale mais (freia quem tenta adivinhar)
@@ -566,9 +571,9 @@ async function usarPareamento(req, db, responder, logEvento) {
   const chave = 'ce_' + b64url(crypto.getRandomValues(new Uint8Array(32)));
   const iso = new Date(agora).toISOString();
   await db.prepare(
-    'INSERT INTO aparelhos (id, nome, criado_em, visto_em, nivel, revogado, chave_hash) VALUES (?, ?, ?, ?, ?, 0, ?) ' +
-    'ON CONFLICT(id) DO UPDATE SET nome = excluded.nome, visto_em = excluded.visto_em, nivel = excluded.nivel, revogado = 0, chave_hash = excluded.chave_hash'
-  ).bind(apId, nome, iso, iso, nivelNormal(p.nivel), await resumo(chave)).run();
+    'INSERT INTO aparelhos (id, nome, criado_em, visto_em, nivel, revogado, chave_hash, pai) VALUES (?, ?, ?, ?, ?, 0, ?, ?) ' +
+    'ON CONFLICT(id) DO UPDATE SET nome = excluded.nome, visto_em = excluded.visto_em, nivel = excluded.nivel, revogado = 0, chave_hash = excluded.chave_hash, pai = excluded.pai'
+  ).bind(apId, nome, iso, iso, nivelNormal(p.nivel), await resumo(chave), p.vincular && p.criado_por ? p.criado_por : null).run();
   await logEvento(db, { tipo: 'seguranca', acao: 'Aparelho conectado', detalhe: `Pelo código · ${NOME_NIVEL[nivelNormal(p.nivel)]}`, aparelhoId: apId, aparelhoNome: nome });
   return responder(200, { ok: true, chave, nivel: nivelNormal(p.nivel) });
 }
@@ -723,7 +728,7 @@ async function enviarPush(inscricao, texto, vapid, contato) {
       'Authorization': `vapid t=${jwt}, k=${vapid.publica}`,
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
-      'TTL': '43200',
+      'TTL': '600',
       'Urgency': 'high'
     },
     body: juntar(cabecalho, cifrado)

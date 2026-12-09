@@ -20,6 +20,23 @@ e o projeto segue o [Versionamento Semântico](https://semver.org/lang/pt-BR/):
 
 ## Planejado (futuro — fora do escopo atual)
 
+Expansão para outras lojas (anotado em 02/12/2026):
+
+- **Nível "Operador do Sistema"**, acima do Gerente, para quem administra o app em várias lojas.
+  - Pode mexer nas configurações da loja: módulos (Serviços, Promoções, Combos e Kits e outros ajustes da loja), backups e outras opções de sistema que venham depois.
+  - **Não pode** alterar dados da loja (preços, custos, estoque, vendas e outras edições): essas ações sempre pedem a **senha do gerente**, que o Operador nunca vê.
+  - Não aparece na lista de "Aparelhos conectados" da loja.
+- **Vale-compra (ou vale-troca)**: código de barras de uso único com um valor, impresso em etiqueta para entregar ao cliente. Serve para a sobra de uma troca e para promoções, como sorteios de vale-compra na loja. No PDV, é bipado como forma de pagamento e deixa de valer depois de usado.
+- **Backup automático no Google Drive** (Google Apps Script): cópia diária ou semanal dos dados de cada loja numa pasta do Drive, com limpeza dos arquivos antigos e aviso por e-mail em caso de falha. Já pensado para várias lojas.
+- **Numeração das vendas**: cada venda com um número curto (ex.: 2612-014), para achar uma venda no Histórico, citar num recibo e ligar troca e fiado à venda original.
+- **Venda só pelo PDV?** Decidir se o motivo "Venda" continua em Registrar saída (Estoque) ou se, como o fiado, a venda passa a ser feita só pelo PDV.
+- **Movimentação avulsa pelo PDV**: talvez o botão "Nova movimentação avulsa" do Histórico deixe de existir e tudo (produto avulso e serviço) passe a ser feito no PDV.
+- **Manual do usuário em linguagem simples**: guia passo a passo das telas e tarefas do dia a dia (vender, trocar, registrar compra, fechar o caixa). Fica para quando as funções estiverem estáveis, para o manual não ficar desatualizado logo.
+- **Descanso de tela com propagandas na tela do cliente**: quando o caixa está livre, a tela do cliente passa a mostrar produtos e promoções, um de cada vez, como estão em Dados do Produto (nome, preço, foto e o desconto da promoção, se houver). Um módulo para escolher e controlar o que aparece.
+- **Desativar o botão "Copiar texto" do Histórico** (por dia e por movimentação), depois que o gerente estiver acostumado a usar os filtros em vez de copiar e colar o texto para si.
+- **Reduzir e simplificar as janelas (modais)**: na 2.26.0 são 33, algumas com funções parecidas (ex.: Novo produto × aba Dados do Painel do Produto; Registrar entrada × Compra em lote).
+- **Rever Combos e Kits**: o gerente gostou mais do jeito do *combo avulso* (nome, itens e valor total). Pode ser que o cadastro de Combos e Kits em Ajustes da Loja passe a funcionar assim.
+
 Próximas etapas do módulo financeiro (iniciado na 0.4.0 com o Faturamento MEI),
 integrando as movimentações de entrada e saída com a gestão financeira da loja:
 
@@ -29,6 +46,246 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 - Emissão/registro de recibo fiscal.
 - Registro de despesas da loja (aluguel, energia, internet, funcionários, compra de insumos etc.).
 - Apuração de lucro da operação (entender se o negócio dá lucro de fato).
+
+---
+
+## [2.27.0] - 2026-12-09
+
+### Adicionado
+
+- **Editar compra:** a compra é editada inteira, como a venda. Tocar numa compra (no Histórico ou no Painel do Produto) abre a janela da compra em lote no modo de edição:
+  - data e fornecedor valem para a compra toda; dá para mudar quantidade e custo, acrescentar e tirar produtos;
+  - botão **Excluir compra**;
+  - aviso de que mudar uma compra antiga muda o custo (e o lucro) das vendas que já saíram dela;
+  - se a quantidade ficar menor do que já foi vendido (estoque negativo), o app avisa e pede confirmação;
+  - edição: Gerente direto; Administrador com a senha do gerente.
+  - A entrada de um produto só (Registrar entrada) também é uma compra de 1 item. As compras antigas foram convertidas sozinhas.
+- **Compra em lote:** itens numerados (**Item 1, Item 2…**) e resumo no fim da janela (ex.: "4 itens · 23 unidades · R$ 512,00").
+- **Editar venda:** itens numerados e resumo de itens e unidades.
+- **Histórico → rodapé do período:** setinha para **recolher e abrir** os totais (a escolha fica guardada no aparelho). Recolhido, o ⊕ do celular volta ao lugar de sempre.
+- **Métricas → Calendário:** ponto amarelo nos **dias com pendência** (vendas com parte a receber em aberto), com legenda e "A receber" no balão do dia.
+- **Métricas → detalhe de uma troca:** linhas **Total da compra nova** e **Crédito da troca**; a linha final virou **Total da troca**.
+- **Sino → Estoque baixo:** o **estoque mínimo** ganhou uma coluna própria. Produto sem mínimo definido (0) não mostra nada ali; o selo "Esgotado" já basta.
+- **Ilustrações** (desenhos originais nas cores do app) para o que não tem foto: **combo/kit** (caixa com produtos), **produto avulso** (pacote com etiqueta) e **serviço avulso** (prancheta). Aparecem no PDV e na tela do cliente.
+
+### Alterado
+
+- **Histórico, quem abre o quê:** só **vendas** (Editar venda) e **compras** (Editar compra) são editadas pelo Histórico. Inventário, perdas, ajustes e outras saídas: o toque abre o **Painel do Produto** na aba Movimentações, com a linha destacada em amarelo, e a edição é feita lá (toque e segure).
+- **Saída com motivo "Venda"** (Registrar saída no Estoque) agora é uma venda de 1 item e abre a **Editar venda**. As antigas foram convertidas sozinhas. Na edição de movimentação, "Venda" saiu da lista de motivos.
+- **Editar venda:** o aviso "Recebida em…" fica no lugar da forma de pagamento (as formas só voltam com **Desfazer recebimento**, já com "A receber" marcado). O aviso "Pendente" também desce para junto da forma de pagamento.
+- **Histórico → linha "Recebido":**
+  - selo **azul**;
+  - sem categoria (só "-");
+  - no lugar dos nomes dos itens, o link **Ver venda original**;
+  - a busca por produto não acha mais essa linha: use o filtro **Tipo → Recebido**.
+- **Histórico → rodapés** (do dia e do período), sempre nesta ordem: **Entradas · Pendências +R$ (recebidas) · Pendências R$ (em aberto) · Saídas · Saldo**. O saldo ficou com a letra um pouco maior.
+- **Histórico → o "olho"** só mascara os valores do rodapé; o rodapé não some mais.
+- **Histórico → bloco Troca:**
+  - ordem fixa (não segue o "Ordenar"): **produtos devolvidos** primeiro, uma linha fina, depois **o que o cliente levou**;
+  - os devolvidos aparecem **sem o "−"**, em cor neutra (voltam ao estoque);
+  - o devolvido **com defeito** mostra a perda do custo em vermelho, logo abaixo dele;
+  - o total do bloco continua vermelho com "−" quando a loja devolve dinheiro.
+- **Métricas, nova ordem dos cartões:**
+  - Evolução no tempo · Desempenho · A receber · Aquisições;
+  - Calendário · Dia da semana + Melhores datas · Horários + Categorias × horário;
+  - Produtos + Categorias mais vendidas · Formas de pagamento + Descontos;
+  - Vendas · Produtos parados.
+- **Métricas → Categorias × horário:** sem barras. Cada linha mostra a categoria com o total de vendas dela e, à direita, "melhor horário entre 18h e 19h".
+- **Métricas → Calendário:** centralizado quando há um calendário só (mês).
+- **Sino:** **Pagamentos pendentes** vem antes de Estoque baixo.
+- **Estoque:** "estoque baixo" em **amarelo** (selo e número). "Esgotado" continua vermelho.
+- **Painel do Produto → Dados:** o campo da foto agora se chama "Link da foto do produto (opcional)".
+
+### Corrigido
+
+- **Compra em lote:**
+  - uma linha com quantidade ou custo, mas sem produto, era ignorada sem aviso. Agora o app avisa: "Item 2: escolha o produto ou tire a linha";
+  - todo erro diz o número do item, marca o campo em vermelho e põe o cursor nele;
+  - tirar o produto de uma linha apaga também o custo que tinha sido só sugerido.
+
+---
+
+## [2.26.0] - 2026-12-07
+
+### Adicionado
+
+- **Editar venda (a venda inteira é a unidade):**
+  - Qualquer toque, simples ou longo, num item de venda do Histórico abre **"Editar venda"**. Não existe mais edição item a item de uma venda.
+  - O Gerente edita direto; Administrador e Caixa, com a **senha do gerente**.
+  - **Data e hora** da venda podem ser mudadas.
+  - **Produto avulso e Serviço** com o rótulo certo, nome editável e seletor de tipo. Botões **+ Produto avulso** e **+ Serviço avulso**.
+  - **Pagar com duas formas de pagamento.**
+  - Preço diferente do cadastro fica registrado como **desconto ou acréscimo** (aparece nas Métricas).
+  - Coluna **Custo un.** (só acesso total): editável em produto avulso e serviço; nos produtos do estoque mostra o custo do lote (só leitura).
+  - Botão **Excluir venda**.
+  - Venda paga mostra "Recebida em …" com **Desfazer recebimento** (Gerente).
+  - Métricas → detalhe de uma venda: atalho **Editar venda**.
+- **Fiado (A receber) num fluxo só:**
+  - O fiado é feito só no PDV, com a forma **"A receber"** (a venda inteira ou uma parte, em venda paga com duas formas). O estoque sai no dia da venda.
+  - **Sino → Pagamentos pendentes**: cada venda pendente com o botão **Receber** (só o Gerente). Ele escolhe a forma real (Espécie, Pix, cartões ou Outros) e a data e hora do recebimento (sem datas futuras). O valor é sempre o total pendente, sem pagamento parcial. A venda original não é alterada: o recebimento fica guardado à parte.
+  - Saídas antigas com o motivo "A receber" aparecem na mesma lista, com o mesmo Receber (o valor recebido é informado).
+  - O dinheiro conta (faturamento, lucro, saldo e forma de pagamento) **no dia em que entra**. Numa venda dividida, a parte paga conta no dia da venda.
+  - **Histórico:** no dia do recebimento, uma linha **"Recebido"** (ex.: "Venda de 27/11 (2 itens) · Pix · +R$ 27"); tocar nela leva à venda original. A venda fica com o selo **Pendente** até ser paga e depois aparece como Venda, com "recebida em …".
+  - **Rodapé do dia:** "Pendências R$ xx" à direita do saldo no dia da venda (não somadas) e "Pendências +R$ xx" no dia do recebimento (somadas ao saldo).
+  - **Métricas:** novo cartão **A receber** (total, quantas vendas e a mais antiga). Só aparece se houver pelo menos R$ 0,01 pendente.
+  - **Excel e Copiar:** a venda pendente fica marcada e o recebimento é uma linha própria. No Excel, o valor, o custo e o lucro de cada linha são o que contou naquele dia.
+  - Filtro **Tipo → Recebido** no Histórico.
+- **Faxina (uma vez):** no sino, **Vendas para conferir** (só o Gerente) lista as vendas "quebradas" por edições antigas (itens da mesma venda com data, hora ou pagamento diferentes). Abrir, conferir e salvar deixa a venda inteira de novo.
+- **Histórico → rodapé do período:** fixo embaixo da lista, com Entradas, Saídas, Saldo do período ("Saldo no dia" quando o período é um dia) e Pendências. Segue os filtros ativos. No celular fica acima da barra de navegação (o ⊕ sobe um pouco). Com o "olho" fechado, o rodapé some inteiro.
+- **Métricas → Calendário** (logo depois de Desempenho): cada dia colorido pelo número de vendas, em 5 tons de azul; passar o mouse ou tocar mostra vendas e faturamento (e o lucro, só para acesso total). Mês: um calendário grande. Ano ou período longo: mini calendários lado a lado. Semana e dia: não aparece.
+- **Sistema → Aparelhos conectados:** botão **Permissões** à esquerda de "Remover", com uma janela que explica o que cada nível pode e não pode fazer.
+
+### Alterado
+
+- **Movimentação avulsa:**
+  - O ⊕ do Histórico só **cria** ("Nova movimentação avulsa"), numa janela igual à "Editar venda": tabela de itens com a coluna Custo, vários itens e serviços do cadastro (produtos do estoque continuam pelo PDV).
+  - Dica: "Para movimentações únicas sem cadastro em estoque / sistema."
+  - Toda movimentação avulsa agora é uma **venda** (as antigas foram convertidas sozinhas) e é editada pela "Editar venda".
+- **Troca:** tocar mostra só **Desfazer troca** (apaga o bloco inteiro; Gerente direto, outros com a senha do gerente).
+- **Rodapé do Histórico:** a troca conta pelo **valor líquido**: diferença paga pelo cliente = Entrada; troco = Saída; troca elas por elas = nada.
+- **Toque longo** continua só para o que não é venda (compras, inventário e saídas manuais).
+- **Métricas → Categorias × horário** virou uma lista simples com o horário de pico de cada categoria (ex.: "Fones · pico entre 10h e 11h · 4 vendas").
+- **Sistema**, nesta ordem: Modo Faz-de-Conta · Nível de acesso · Notificações de venda · Leitor de Pix (só no celular) · Aparelhos conectados · Sincronização na nuvem e Backup · Senha do gerente / do administrador.
+  - **Modo Faz-de-Conta** saiu de Ajustes da Loja e é o primeiro bloco do Sistema.
+  - **Sincronização e Backup** viraram um bloco só, com os botões Sincronizar, Baixar backup, Restaurar backup, Cópias diárias e Desconectar.
+  - **Cópias diárias** abrem numa janela, com um botão de baixar em cada dia.
+  - O bloco **Leitor de Pix (Android)** não aparece no PC.
+- **Ajustes da Loja:** **Pix recebidos** é o primeiro bloco.
+
+### Removido
+
+- Janela "Editar movimentação avulsa" (a edição é pela "Editar venda").
+- Motivo **"A receber"** em Registrar saída e na edição de saídas (os registros antigos continuam aparecendo e são recebidos pelo sino).
+- Janela antiga "Recebimentos pendentes" do Estoque (o botão agora abre o Receber, só para o Gerente).
+
+---
+
+## [2.25.0] - 2026-12-07
+
+### Adicionado
+
+- **Devolução / troca no Estoque** (botão ⊕, só no aparelho **Gerente**), numa janela própria, parecida com a Compra em lote:
+  - Data da troca, busca por nome ou código de barras (câmera no celular), "+ Adicionar item" e, em cada item, **"Produto avariado / defeito?"**.
+  - O crédito começa pelo preço atual e pode ser mudado.
+  - **Próximo** pergunta: **Trocar em outro produto** (a compra nova é feita ali mesmo e o crédito abate o total) ou **Finalizar troca**.
+  - "Finalizar troca" usa a mesma janela do "Finalizar venda". Sobrando crédito, o troco sai em **Espécie** ou **Pix**; **Vale-Troca** aparece em cinza ("Em breve").
+  - Produto com defeito volta como **Devolução** e sai na hora como **"Perda / avaria"**, no mesmo bloco do Histórico: o estoque fica igual e o custo aparece como perda.
+  - Uma venda em andamento no PDV não é afetada pela troca feita no Estoque.
+- **Montar combo avulso → "Deseja salvar esse combo nos Ajustes da Loja?"**: o combo salvo (com itens avulsos, se houver) pode ser vendido de novo pela busca do PDV.
+- **Sino:**
+  - Foto do produto no PC.
+  - Novo botão **Arquivar produto**: o produto sai do Estoque e dos alertas até ser desarquivado.
+- **Estoque:**
+  - Filtros por faixa ("entre n e n"): **Preço, Custo, Estoque e Movimentações**.
+  - Ordenar por **Custo**.
+- **Painel do Produto → Dados (PC):** foto grande à esquerda, com o link logo abaixo. A foto acompanha o link enquanto você digita.
+- **Código de barras de 13 dígitos** aparece no formato **0 000000 000000** (os de outro tamanho e os com letras ficam como estão). É gravado sem os espaços, e a busca acha com ou sem espaços.
+- **Métricas:**
+  - Novo cartão **Categorias × horário**: mapa de quando cada categoria vende mais.
+  - Na lista "Ver todas as vendas", o detalhe de uma venda tem **← Voltar para todas as vendas**.
+- **Histórico:** categoria **"Produto avulso"** no filtro.
+
+### Alterado
+
+- **PDV:**
+  - A **Devolução saiu do PDV** (botão, F6 e menu ☰).
+  - No caixa livre, **Iniciar venda** fica grande e centralizado (para Caixa e Administrador, é o único botão).
+  - "Montar combo" virou **"Montar combo avulso"**. Durante a venda, o botão ao lado de Desconto/acréscimo se chama "Combo avulso", para caber.
+  - No celular, a lista da busca abre **para baixo** e o campo sobe para o alto da tela.
+- **Sino:**
+  - Saiu o "Marcar como lido".
+  - **Dispensar** agora some com o alerta até o produto ser reposto e ficar baixo ou esgotar de novo (antes, se esgotasse de novo, continuava dispensado).
+  - "Me lembre em" continua igual.
+- **Esgotado:** no Estoque e no sino aparece só o selo "Esgotado", sem o número 0.
+- **Estoque:**
+  - Todas as linhas têm a mesma altura (com ou sem marca/modelo).
+  - Filtro **Categoria com caixinhas** (várias de uma vez).
+  - A busca ficou numa linha própria, acima dos filtros.
+- **Métricas:**
+  - **Descontos** virou um cartão pequeno à direita de **Formas de pagamento**.
+  - "Dias da semana" virou **"Desempenho por dia da semana"**.
+  - Nova ordem: Formas de pagamento, Descontos, Desempenho por dia da semana, Melhores datas, Produtos mais vendidos, Categorias mais vendidas, Horários de maior movimento, Categorias × horário.
+- **Avisos de venda (push):** o aparelho que estava desligado não recebe, ao ligar, os avisos atrasados (mais de 10 minutos). Para o serviço de push nem guardar esses avisos, mudar `'TTL': '43200'` para `'TTL': '600'` no Worker (ver instruções da versão).
+
+### Removido
+
+- Botão "Marcar como lido" dos alertas de estoque baixo.
+
+---
+
+## [2.24.0] - 2026-12-05
+
+### Adicionado
+
+- **PDV → Devolução e troca.** No caixa livre, três botões grandes logo abaixo do campo de leitura: **Iniciar venda** (F2), **Montar combo** (só Gerente) e **Devolução** (F6).
+  - Em Devolução, cada produto lido vira **crédito** pelo preço atual. O valor do crédito pode ser mudado (✎); no modo Caixa, isso pede a senha do gerente.
+  - **Próximo** passa para a compra nova: o crédito abate o total. Dá para voltar e devolver mais itens.
+  - Se o crédito for maior que a compra, a sobra é **troco**, devolvido em Espécie ou Pix (escolhido ao finalizar). "Só devolver" devolve tudo como troco.
+  - O produto devolvido **volta ao estoque** (entrada com o selo **Devolução**, pelo custo médio do produto). O gerente avalia depois e, se for o caso, registra a saída "Perda / avaria".
+  - No Histórico, a troca fica num bloco só: o valor grande é o que entrou (ou saiu, se houve troco) e, embaixo, "Crédito de R$ X".
+  - Nas Métricas, a devolução estorna a venda: tira o faturamento e o lucro do item devolvido. A parte paga com crédito aparece como forma de pagamento **"Crédito de troca"**.
+  - A tela do cliente mostra os itens devolvidos, o crédito e o valor a pagar ou o troco.
+- **Ajustes da Loja → Fornecedores.** Para cada fornecedor: produtos comprados, número de aquisições, unidades, **gasto total** e **lucro** das vendas desses produtos. Tocar abre os detalhes por produto e por compra.
+  - O lucro segue o lote (FIFO): cada unidade vendida conta para o fornecedor da compra de onde ela saiu.
+  - Compras sem fornecedor aparecem juntas em "Sem fornecedor informado".
+- **Estoque:** miniatura da foto ao lado do nome, como em Serviços. Sem foto, um quadrado tracejado (no Estoque e em Serviços) mantém os nomes alinhados.
+- **Compra em lote:** "Estoque mínimo" e **código de barras** (câmera, gerar código da loja e imprimir etiqueta) no cadastro de produto novo.
+- **Histórico:** filtro **"Pendente"** no Tipo (vendas com pagamento A receber e os "A receber" antigos ainda não recebidos) e opção **"Devolução"**.
+
+### Alterado
+
+- **Campos de busca** maiores e iguais em todas as telas (Estoque, Serviços, Histórico, combos, kits, compra em lote e editar venda), com **×** para limpar.
+- **Histórico:** Tipo, Categoria e Pagamento viraram listas de **caixinhas** (dá para marcar várias). O filtro mostra quantas estão marcadas, ex.: "Tipo (2)", e tem o botão "Limpar". Valor, Ordenar e Mais recentes continuam como estavam.
+- **Histórico:** o botão **Excel** subiu para a linha do período, ao lado do olho.
+- **Compra em lote:** saiu o botão **+** ao lado do produto. O produto novo é cadastrado pela opção "Cadastrar novo produto" da lista, que agora aparece já ao tocar no campo. O cadastro tem o mesmo visual do "Novo produto".
+- **Inventário:** o grupo **"Já cadastrados no Estoque"** vem do próprio Estoque (nome, marca e preço atuais; quantidade = entradas de inventário). Entram também os produtos com entrada de inventário feita fora da lista. Tocar abre o Painel do Produto.
+- Venda com troca não abre a "Editar venda" inteira: cada item é editado com toque longo.
+
+### Removido
+
+- Motivo **"Devolução"** em Registrar saída: a devolução agora é feita pelo PDV (registros antigos continuam como estão).
+
+---
+
+## [2.23.1] - 2026-12-01
+
+### Corrigido
+
+- Histórico: o botão de copiar de cada movimentação fica **sempre visível no celular** (e em qualquer tela estreita, até 900px). Só no computador de tela larga ele aparece ao passar o mouse.
+
+---
+
+## [2.23.0] - 2026-12-01
+
+### Adicionado
+
+- **PDV → Montar combo** (só no aparelho **Gerente**; Administrador não tem, e some no modo Caixa): combo único para a venda, que não fica salvo em Ajustes da Loja.
+  - O gerente dá o nome e o **valor total** e inclui produtos do estoque, serviços e itens avulsos (com custo opcional, ex.: peça reaproveitada sem custo), com − e + para a quantidade.
+  - Só o gerente vê, no fim da lista: soma dos itens, custo total, diferença para a soma e **lucro estimado** (com aviso de prejuízo).
+  - No PDV e na tela do cliente aparecem o nome e o valor do combo; os itens ficam recuados e **sem preço para o cliente**.
+  - No Histórico aparece como "Combo", em uma linha só, como os outros combos.
+- **PDV → acréscimo**: o botão **%** de cada item virou **±**, e "Aplicar desconto" virou **"Desconto ou acréscimo" (F8)**. A janela tem a escolha **Desconto | Acréscimo**, em R$ ou %.
+  - No modo Gerente/Administrador o acréscimo vale direto; no modo Caixa pede a senha do gerente.
+  - O item mostra "+R$ X" embaixo do total, e os totais ganham a linha "Acréscimos".
+  - A tela do cliente **não mostra o acréscimo**: o item já aparece com o preço final.
+  - No Histórico, o item aparece com o preço ajustado e, em letra pequena, o valor acrescentado.
+- **PDV → tecla Esc**: com texto na busca, limpa a busca; com venda em andamento, cancela a venda (com a confirmação de sempre quando há itens); depois de uma consulta de preço, limpa a tela. O botão "Cancelar venda" mostra a tecla Esc. Com uma janela aberta, o Esc fecha a janela (com a pergunta de alterações não salvas, quando houver) e não mexe na venda.
+- **Histórico → copiar cada movimentação**: ícone de copiar em cada venda ou movimentação (no computador aparece ao passar o mouse). Copia só aquela venda, no formato para WhatsApp.
+- **Histórico → ⤓ Excel**: baixa uma planilha .xlsx com o que está na tela (período e filtros). Aba **Movimentações** (data, hora, movimentação, produto, marca, categoria, quantidade, valor, custo, lucro, pagamento e observação; com filtro e cabeçalho fixo) e aba **Resumo** (faturamento, custo, lucro, margem, aquisições, por forma de pagamento e por dia). No modo Caixa, sem custo e sem lucro.
+- **Venda "A receber" → selo amarelo "Pendente"** no Histórico (também quando só uma das duas formas é "A receber"). Volta a "Venda" quando o gerente troca a forma de pagamento na edição da venda. Por enquanto a venda pendente continua contando no faturamento (decisão do gerente pendente).
+
+### Alterado
+
+- **Formato do texto copiado** (copiar o dia e copiar a movimentação): `Nome · R$ PREÇO (+R$ LUCRO) [R$ CUSTO] · Pagamento`. O total do dia também traz o custo entre colchetes. No modo Caixa continua sem lucro e sem custo.
+- **Painel do Produto**: abas na ordem **Dados · Estoque · Registrar · Movimentações · Fornecedores** (o toque simples continua abrindo em Estoque). Trocar de aba com alterações não salvas pergunta "Descartar alterações?".
+- **Datas**: nenhuma movimentação aceita **data no futuro** (finalizar venda, movimentação avulsa, editar venda e movimentação, registrar entrada e saída, compra em lote). O calendário já não deixa escolher.
+- **Notificações**: venda lançada com **data anterior a hoje** não avisa os outros aparelhos (continua no log).
+- **Movimentação avulsa**: com quantidade 1, a linha de total some; saíram as dicas de custo e da observação; a ordem ficou Quantidade/Valor/Custo → **Observação** → Data/Hora → **Forma de pagamento** por último.
+- **Avisos (toasts)**: maiores e no centro da tela.
+- **Métricas**: "Evolução no tempo" no topo; Faturamento, Custo das vendas, Lucro bruto e Margem dentro do cartão **"Desempenho"**.
+- **Métricas → Produtos parados**: a data do Inventário não conta mais. Os dias contam a partir da última venda ou da compra (Aquisição). Produto que só tem a entrada de Inventário e nunca foi vendido sai do cartão.
+- **Estoque**: com estoque 0, o selo diz **"Esgotado"** (antes "estoque baixo"). O mesmo nos Pontos de atenção e no aviso.
+- **PDV (computador)**: mais espaço nas bordas (40px) e conteúdo alinhado ao topo. Em telas mais baixas os botões ficam um pouco mais compactos, para "Finalizar venda" caber.
 
 ---
 

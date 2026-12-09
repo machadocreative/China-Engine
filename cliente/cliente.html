@@ -107,6 +107,7 @@ main{flex:1;min-height:0;display:flex;padding:3vh 3vw;gap:2.4vw}
 .cl-foto{flex-shrink:0;width:clamp(90px,16vh,220px);aspect-ratio:1;border-radius:16px;background:var(--bg);border:1px solid var(--borda);overflow:hidden;display:flex;align-items:center;justify-content:center}
 .cl-foto img{width:100%;height:100%;object-fit:contain;background:#fff}
 .cl-foto svg{width:42%;height:42%;stroke:#C4C0B4;fill:none;stroke-width:1.2}
+.cl-foto.cl-ilus svg{width:100%;height:100%;stroke:none;fill:none}   /* 2.27.0: ilustração de combo e avulsos (o app manda o desenho pronto) */
 .cl-prod-info{flex:1;min-width:0}
 .cl-marca{font-size:clamp(14px,1vw,20px);font-weight:600;color:var(--texto-sec);text-transform:uppercase;letter-spacing:.6px}
 .cl-nome{font-family:var(--display);font-weight:700;font-size:clamp(22px,2.4vw,48px);line-height:1.1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -134,12 +135,22 @@ main{flex:1;min-height:0;display:flex;padding:3vh 3vw;gap:2.4vw}
 .cl-item-nome em{font-style:normal;margin-left:8px;font-size:.8em;font-weight:700;color:#fff;background:var(--vermelho);padding:1px 7px;border-radius:6px}
 .cl-item-q{text-align:right;color:var(--texto-sec);white-space:nowrap}
 .cl-item-t{text-align:right;font-weight:700;white-space:nowrap}
+/* 2.20.0: combo/kit — cabeçalho amarelo e itens recuados logo abaixo, como no PDV */
+.cl-item.cl-combo{background:#FFF3BF}
+.cl-item-nome em.cl-tag-combo{background:#1A1A17;color:#F7C600}
+.cl-item-t small{display:block;font-size:.8em;font-weight:600;color:var(--verde,#2E7D32)}
+.cl-item.cl-sub{padding-left:calc(1.6vw + 22px);position:relative;font-size:.94em}
+.cl-item.cl-sub::before{content:'';position:absolute;left:calc(1.6vw + 6px);top:22%;bottom:22%;width:4px;border-radius:2px;background:#F7C600}
+.cl-item.cl-sub .cl-item-nome{font-weight:500}
+.cl-item.cl-sub .cl-item-t{font-weight:600;color:var(--texto-sec,#74726A)}
 .cl-mais{padding:1vh 1.6vw;color:var(--texto-sec);font-size:clamp(14px,1vw,18px)}
 .cl-totais{padding:2.4vh 1.8vw;display:flex;flex-direction:column;gap:.6vh;border-top:4px solid var(--preto)}
 .cl-tl{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:clamp(16px,1.3vw,26px)}
 .cl-tl span{color:var(--texto-sec)}
 .cl-tl b{font-weight:600}
 .cl-tl.desc b{color:var(--verde)}
+.cl-dev .cl-item-t,.cl-dev-cab .cl-item-t{color:#B3261E}
+.cl-tag-dev{font-style:normal;font-size:.7em;font-weight:700;background:#FDECEA;color:#B3261E;padding:.1em .6em;border-radius:999px;margin-left:.6em;vertical-align:middle}
 .cl-tl.total{margin-top:1vh;padding-top:1.2vh;border-top:1px solid var(--borda);flex-wrap:wrap}
 .cl-tl.total b{margin-left:auto}
 .cl-tl.total span{color:var(--texto);font-weight:600;font-size:clamp(20px,1.7vw,34px)}
@@ -211,7 +222,7 @@ function blocoInsta(cta){
 }
 function blocoProduto(p){
   return `<div class="cl-cartao cl-prod">
-    <div class="cl-foto">${p.foto ? `<img src="${esc(p.foto)}" alt="">` : caixaFoto}</div>
+    <div class="cl-foto${!p.foto && p.ilus ? ' cl-ilus' : ''}">${p.foto ? `<img src="${esc(p.foto)}" alt="">` : (p.ilus || caixaFoto)}</div>
     <div class="cl-prod-info">${p.marca?`<div class="cl-marca">${esc(p.marca)}</div>`:''}<div class="cl-nome">${esc(p.nome)}</div></div>
     <div class="cl-precos">
       ${p.precoPromo!=null ? `<div class="cl-de">${fmt(p.preco)}</div><div class="cl-preco">${fmt(p.precoPromo)}</div><div class="cl-selo">${esc(p.promo)}</div>`
@@ -235,23 +246,29 @@ function desenhar(d){
       <div class="cl-obrigado">
         <img src="../imagens/icones/mascote-cabeca.png" alt="" onerror="this.remove()">
         <h1>Obrigado pela <span>compra!</span></h1>
-        <p>Total pago: <b>${fmt(d.concluida.total)}</b> · ${esc(d.concluida.pagamento)}</p>
+        ${d.concluida.troca ? (d.concluida.troco>0 ? `<p>Troco: <b>${fmt(d.concluida.troco)}</b> · ${esc(d.concluida.pagamento)}</p>` : `<p>Crédito usado: <b>${fmt(d.concluida.credito)}</b>${d.concluida.total>0 ? ` · Total pago: <b>${fmt(d.concluida.total)}</b>` : ''}</p>`)
+          : `<p>Total pago: <b>${fmt(d.concluida.total)}</b> · ${esc(d.concluida.pagamento)}</p>`}
         <p>Volte sempre!</p>
       </div>
       ${blocoInsta('Siga a gente no Instagram')}
     </div>`;
     if(faseAnterior!=='concluida') festejar();
   } else if(d.fase==='venda'){
-    const itens = d.itens.slice().reverse(), max = 9;
+    const itens = d.ordem==='pronta' ? d.itens.slice() : d.itens.slice().reverse(), max = 9;   // 2.20.0: o caixa já manda na ordem da tela
+    const dv = d.devolucao;   // 2.24.0: troca
+    const devHtml = !dv ? '' : `<div class="cl-item cl-dev-cab"><div class="cl-item-nome">Devolução <em class="cl-tag-dev">Crédito</em></div><div class="cl-item-q"></div><div class="cl-item-t">−${fmt(dv.credito)}</div></div>`
+      + dv.itens.map(i=>`<div class="cl-item cl-sub cl-dev"><div class="cl-item-nome">${esc(i.nome)}</div><div class="cl-item-q">${i.qtd} × ${fmt(i.unit)}</div><div class="cl-item-t">−${fmt(i.total)}</div></div>`).join('');
     el.innerHTML = `<div class="cl-venda">
       ${d.produto ? blocoProduto(d.produto) : ''}
       <div class="cl-cartao cl-itens">
         <div class="cl-itens-cab"><span>Produto</span><span>Qtd</span><span>Total</span></div>
-        <div class="cl-itens-lista">${itens.length ? itens.slice(0,max).map(i=>`
-          <div class="cl-item"><div class="cl-item-nome">${esc(i.nome)}${i.promo?'<em>Promoção</em>':''}</div>
-            <div class="cl-item-q">${i.qtd} × ${fmt(i.unit)}</div><div class="cl-item-t">${fmt(i.total)}</div></div>`).join('')
+        <div class="cl-itens-lista">${dv && dv.emDevolucao ? devHtml : ''}${itens.length ? itens.slice(0,max).map(i=> i.combo ? `
+          <div class="cl-item cl-combo"><div class="cl-item-nome">${esc(i.nome)}<em class="cl-tag-combo">${i.kit?'Kit':'Combo'}</em></div>
+            <div class="cl-item-q"></div><div class="cl-item-t">${fmt(i.total)}${i.ajuste<0 ? `<small>−${fmt(Math.abs(i.ajuste))} no ${i.kit?'kit':'combo'}</small>` : ''}</div></div>` : `
+          <div class="cl-item${i.sub?' cl-sub':''}"><div class="cl-item-nome">${esc(i.nome)}${i.promo?'<em>Promoção</em>':''}</div>
+            <div class="cl-item-q">${i.semPreco ? i.qtd+' un.' : i.qtd+' × '+fmt(i.unit)}</div><div class="cl-item-t">${i.semPreco ? '' : fmt(i.total)}</div></div>`).join('')
             + (itens.length>max ? `<div class="cl-mais">+ ${itens.length-max} item(ns) anterior(es)</div>` : '')
-          : '<div class="cl-mais" style="padding:3vh 1.6vw">Os produtos aparecem aqui conforme são registrados.</div>'}</div>
+          : (dv ? '' : '<div class="cl-mais" style="padding:3vh 1.6vw">Os produtos aparecem aqui conforme são registrados.</div>')}${dv && !dv.emDevolucao ? devHtml : ''}</div>
       </div>
     </div>
     <div class="cl-lado">
@@ -259,7 +276,10 @@ function desenhar(d){
         <div class="cl-tl"><span>Itens</span><b>${d.unidades} un.</b></div>
         <div class="cl-tl"><span>Subtotal</span><b>${fmt(d.subtotal)}</b></div>
         ${d.descontos>0 ? `<div class="cl-tl desc"><span>Descontos</span><b>−${fmt(d.descontos)}</b></div>` : ''}
-        <div class="cl-tl total"><span>Total</span><b>${fmt(d.total)}</b></div>
+        ${dv ? `<div class="cl-tl"><span>Total da compra</span><b>${fmt(d.total)}</b></div>
+        <div class="cl-tl desc"><span>Crédito da devolução</span><b>−${fmt(dv.credito)}</b></div>
+        <div class="cl-tl total"><span>${dv.troco>0 ? 'Troco' : 'A pagar'}</span><b>${fmt(dv.troco>0 ? dv.troco : dv.aPagar)}</b></div>`
+        : `<div class="cl-tl total"><span>Total</span><b>${fmt(d.total)}</b></div>`}
         ${d.descontos>0 ? `<div class="cl-economia">Você economizou ${fmt(d.descontos)}!</div>` : ''}
       </div>
       ${blocoInsta('Siga no Instagram')}

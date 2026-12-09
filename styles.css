@@ -219,7 +219,6 @@ main{
   display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 1px 3px rgba(0,0,0,.2);
 }
 .lc-remover:hover{filter:brightness(1.1)}
-.lc-novo-btn{width:38px;height:38px;padding:0;font-size:20px;line-height:1;flex-shrink:0}
 .lc-icone-btn{width:38px;height:38px;padding:0;flex-shrink:0}
 .lc-icone-btn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
 .lc-resultados{z-index:30 !important}
@@ -1726,12 +1725,77 @@ body:not(.nivel-admin) .so-admin{display:none !important}   /* só o aparelho Ad
 .ev-novo{font-style:normal;font-size:14px;font-weight:700;color:var(--verde)}
 .ev-tot{font-weight:700;white-space:nowrap}
 .ev-ajuste{background:var(--amarelo-claro)}
+/* 2.26.0: coluna Custo (acesso total), item avulso com nome e tipo editáveis */
+.ev-com-custo .ev-cab,.ev-com-custo .ev-linha{grid-template-columns:minmax(0,1fr) 64px 112px 112px 96px 34px}
+.ev-nome .ev-nome-in{text-align:left;font-weight:600}
+.ev-nome .ev-tipo{margin-top:6px;height:34px;font-size:14px;font-weight:400;width:auto;max-width:100%}
+.ev-custo-fixo{color:var(--texto-sec);font-size:15px}
+.ev-avulsos{margin:10px 0 0}
+.ev-receb{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;padding:10px 12px;margin:0 0 12px;background:#E5F2E6;border-left:4px solid var(--verde);font-size:15px}
+.ev-receb.pend{background:var(--amarelo-claro);border-left-color:#C99A00}
 @media(max-width:560px){
   .ev-cab{display:none}
-  .ev-linha{grid-template-columns:64px minmax(0,1fr) 34px;row-gap:6px}
+  .ev-linha,.ev-com-custo .ev-linha{grid-template-columns:64px minmax(0,1fr) 34px;row-gap:6px}
   .ev-linha .ev-nome{grid-column:1 / -1}
   .ev-linha .ev-tot{grid-column:2;grid-row:3}
+  .ev-com-custo .ev-linha{grid-template-columns:64px minmax(0,1fr) minmax(0,1fr) 34px}
+  .ev-com-custo .ev-linha .ev-tot{grid-column:2 / span 2;grid-row:3}
+  .ev-com-custo .ev-linha .pdv-x{grid-column:4;grid-row:2}
 }
+/* Receber pagamento pendente (2.26.0) */
+.rc-resumo b{display:block;font-size:16px}
+.rc-resumo small{display:block;color:var(--texto-sec);font-size:14px;margin-top:2px}
+.rc-valor{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;margin:12px 0 0;background:var(--amarelo-claro);font-size:15px}
+.rc-valor b{font-family:var(--display);font-size:22px}
+.rc-valor[hidden]{display:none}
+.ini-bloco.receber .ini-cab{border-top:4px solid #C99A00}
+.ini-bloco.conferir .ini-cab{border-top:4px solid var(--preto)}
+.ini-bloco.conferir .ini-qtd{background:#EFEDE6}
+/* Histórico: fiado (2.26.0) */
+.hx-valor small.hx-rec-em{color:var(--verde)}
+.hx-saldo b.pend,.hx-rodape b.pend{color:#8A6D00}
+.hx-recebido .hx-prod small{text-transform:none;letter-spacing:0}
+.hx-destaque{animation:hx-destaque 2.2s ease-out}
+@keyframes hx-destaque{0%,35%{background:var(--amarelo)}100%{background:transparent}}
+/* Histórico: rodapé do período (fixo embaixo da lista; segue os filtros; some com o "olho") */
+.hx-rodape{
+  flex-shrink:0;display:flex;align-items:center;flex-wrap:wrap;gap:4px 20px;
+  background:var(--preto);color:#C9C7BE;border-radius:0 0 12px 12px;padding:10px 96px 10px 16px;font-size:14px;
+}
+.hx-rodape[hidden]{display:none}
+.hx-rodape span{display:inline-flex;align-items:baseline;gap:8px;white-space:nowrap}
+.hx-rodape b{font-family:var(--corpo);font-size:15px;color:#fff}
+.hx-rodape b.pos{color:#7CCB85}
+.hx-rodape b.neg{color:#FF8A80}
+.hx-rodape b.pend{color:var(--amarelo)}
+.hx-rodape .hx-rod-per{color:#fff;font-weight:600;margin-right:auto}
+.hx-rodape .hx-rod-saldo b{font-size:17px}
+.hx-lista:has(+ .hx-rodape:not([hidden])){border-radius:0;padding-bottom:12px}
+@media(max-width:900px){   /* celular/tablet: o ⊕ sobe para não cobrir o rodapé */
+  .hx-rodape{padding-right:16px}
+  body.modo-historico:has(#hxRodape:not([hidden]):not(.recolhido)) .fab{bottom:146px}
+  body.modo-historico:has(#hxRodape:not([hidden]):not(.recolhido)) .fab-menu{bottom:214px}
+}
+@media(max-width:620px){
+  .hx-rodape{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;padding:8px 12px}
+  .hx-rodape .hx-rod-per{display:none}
+  .hx-rodape span{justify-content:space-between;gap:6px}
+  .hx-rodape .hx-rod-saldo b{font-size:15px}
+}
+/* Métricas: Calendário (2.26.0) */
+.ds-cal{display:flex;flex-wrap:wrap;gap:16px 22px}
+.ds-cal-nome{font-size:14px;font-weight:600;margin-bottom:4px}
+.ds-cal-grade{display:grid;grid-template-columns:repeat(7,20px);gap:3px}
+.ds-cal-sem{font-size:14px;color:var(--texto-sec);text-align:center;line-height:1.2}
+.ds-cal .ds-ch-cel{min-width:0;height:20px;border-radius:3px}
+.ds-cal-fora{height:20px;border-radius:3px;background:#F7F6F2}
+.ds-cal .ds-ch-cel.hoje{outline:2px solid var(--preto);outline-offset:-2px}
+.ds-cal.grande .ds-cal-mes{flex:1 1 auto;max-width:620px}
+.ds-cal.grande .ds-cal-grade{grid-template-columns:repeat(7,minmax(36px,1fr));gap:4px}
+.ds-cal.grande .ds-ch-cel,.ds-cal.grande .ds-cal-fora{height:44px;border-radius:4px}
+.ds-cal.grande .ds-cal-fora{display:grid;place-items:center;font-size:14px;color:#B9B6AC}
+.ds-areceber b.pend{color:#8A6D00}
+.ds-areceber .ds-mais{margin-top:12px}
 
 /* Métricas → Vendas */
 .ds-vendas{display:flex;flex-direction:column;border-top:1px solid var(--borda)}
@@ -1944,3 +2008,388 @@ body:not(.acesso-total) .linha-campos.av-linha{grid-template-columns:minmax(0,.7
 .pag-outro-campo[hidden],.pag-outro[hidden]{display:none !important}
 .pag-campo{display:flex;flex-direction:column;gap:6px;min-width:0}
 input.pag-outro{width:100%;padding:10px 12px;border:1px solid var(--borda);border-radius:10px;background:#fff;font-size:15px;margin-top:6px}
+
+/* =========================================================
+   2.23.0
+   ========================================================= */
+/* Toast maior e no centro da tela (em todas as telas) */
+#toast,body.modo-pdv #toast{
+  top:50% !important;bottom:auto !important;left:50%;
+  transform:translate(-50%,-50%) scale(.92);
+  padding:20px 30px;font-size:18px;font-weight:600;text-align:center;line-height:1.35;
+  border-radius:16px;max-width:min(480px,88vw);box-shadow:0 12px 40px rgba(0,0,0,.35);
+  transition:transform .2s,opacity .2s;
+}
+#toast.mostra,body.modo-pdv #toast.mostra{transform:translate(-50%,-50%) scale(1)}
+/* PDV no PC: mais respiro (40px) e alinhado ao topo */
+@media(min-width:901px){
+  body.modo-pdv main{padding:40px max(40px, calc((100% - 1560px) / 2)) 40px}
+  #viewPdv:not([hidden]){justify-content:flex-start}
+}
+.ds-tiles.ds-tiles-card{margin-bottom:0}
+.hx-valor.pend{color:#8A6D00}
+/* Histórico: copiar uma movimentação (canto de baixo da coluna da movimentação) */
+.hx-linha .hx-mov{position:relative}
+.hx-copiar-mov{position:absolute;right:0;bottom:-4px;width:30px;height:30px;padding:0;border:1px solid var(--borda);border-radius:8px;background:#fff;color:var(--texto-sec);display:grid;place-items:center;cursor:pointer}
+.hx-copiar-mov svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.hx-copiar-mov:hover{color:var(--texto);border-color:var(--borda-forte)}
+/* 2.23.1: só some (até passar o mouse) no computador de tela larga; no celular e em tela estreita fica sempre visível */
+@media (hover:hover) and (pointer:fine) and (min-width:901px){
+  .hx-copiar-mov{opacity:0;transition:opacity .12s}
+  .hx-linha:hover .hx-copiar-mov,.hx-grupo:hover .hx-grupo-cab .hx-copiar-mov,.hx-copiar-mov:focus-visible{opacity:1}
+}
+/* Desconto | Acréscimo (PDV) */
+.dc-modo{margin-bottom:10px}
+.dc-modo button.ativo{background:var(--amarelo);color:var(--preto)}
+.pdv-ico.pdv-ico-ajuste{font-size:19px;font-weight:700}
+.pdv-item-total small.pdv-acr{color:var(--texto);font-weight:600}
+.hx-valor small.hx-acr{color:var(--texto-sec)}
+/* Montar combo (Gerente) */
+.mc-avulsos{display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 10px}
+.mc-item{display:grid;grid-template-columns:minmax(0,1fr) auto 92px 34px;align-items:center;gap:10px;padding:8px 10px;border-top:1px solid var(--borda);background:#fff}
+.mc-item:first-child{border-top:none}
+.mc-item .pdv-qtd{width:118px}
+.mc-tot{text-align:right;white-space:nowrap}
+.mc-resumo{background:var(--bg);border-radius:12px;padding:12px 14px;margin-bottom:16px;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.mc-resumo>div{display:flex;justify-content:space-between;gap:12px;color:var(--texto-sec)}
+.mc-resumo>div b{color:var(--texto);white-space:nowrap}
+.mc-resumo .mc-valor{border-top:1px solid var(--borda);padding-top:8px;margin-top:2px}
+.mc-resumo .mc-valor b{font-family:var(--display);font-size:22px}
+.mc-resumo .mc-lucro b{color:var(--verde)}
+.mc-resumo .mc-lucro.neg b{color:var(--vermelho)}
+.mc-resumo .mc-nota{font-size:14px}
+.mc-resumo .dc-alerta{display:block;color:var(--vermelho)}
+@media(max-width:520px){ .mc-item{grid-template-columns:minmax(0,1fr) auto 34px} .mc-tot{display:none} }
+/* PDV (PC): "Desconto/acréscimo" e "Montar combo" lado a lado; telas baixas com botões mais compactos */
+.pdv-acoes-par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;flex-shrink:0}
+.pdv-acoes-par .pdv-btn{min-height:54px;padding-left:8px;padding-right:8px}
+@media(min-width:901px) and (max-height:860px){
+  .pdv-acoes{gap:8px}
+  .pdv-acoes .pdv-btn,.pdv-acoes-par .pdv-btn{min-height:46px}
+  .pdv-acoes-par{gap:8px}
+  .pdv-btn.pdv-finalizar{min-height:60px}
+}
+.pdv-acoes-par kbd{display:none}   /* F8 continua funcionando; no par não cabe */
+.pdv-acoes-par .pdv-btn{font-size:15px}
+.pdv-acoes-par .pdv-btn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+
+/* =========================================================
+   2.24.0
+   ========================================================= */
+/* Miniaturas no Estoque e em Serviços (sem foto: tracejado) */
+.nome.com-foto{display:flex;align-items:center;gap:12px;min-width:0}
+.nome.com-foto .nome-txt{min-width:0}
+.mini-foto{width:40px;height:40px;flex:0 0 40px;border-radius:8px;overflow:hidden;background:#fff;border:1px solid var(--borda);display:block}
+.mini-foto img{width:100%;height:100%;object-fit:cover;display:block}
+.mini-foto.vazia{background:transparent;border:1.5px dashed var(--borda-forte);opacity:.7}
+@media(max-width:620px){ .mini-foto{width:34px;height:34px;flex-basis:34px} .nome.com-foto{gap:10px} }
+
+/* Campo de busca padrão: lupa + texto + × (Estoque, Serviços, Histórico, combos, kit, compra em lote, editar venda) */
+.campo-busca{position:relative;display:flex;align-items:center;gap:8px;height:46px;padding:0 5px 0 14px;
+  background:#fff;border:1px solid var(--borda-forte);border-radius:12px}
+.campo-busca:focus-within{border-color:var(--texto);box-shadow:0 0 0 3px var(--amarelo-claro)}
+.campo-busca>svg{width:19px;height:19px;stroke:var(--texto-sec);fill:none;stroke-width:2;stroke-linecap:round;flex-shrink:0}
+.campo-busca input,.cb-busca.campo-busca input{flex:1;min-width:0;width:auto;height:100%;border:none;outline:none;background:transparent;
+  font-size:16px;padding:0;border-radius:0;box-shadow:none}
+.campo-busca input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+.busca-x{display:none;flex:0 0 36px;width:36px;height:36px;border:none;border-radius:50%;background:#EFEDE6;color:var(--texto);
+  font-size:22px;line-height:1;padding:0;align-items:center;justify-content:center}
+.busca-x:hover{background:#E2DFD5}
+.campo-busca input:not(:placeholder-shown) ~ .busca-x{display:flex}
+/* nas barras de filtro: pílula, larga */
+.hx-filtros .campo-busca.hx-busca{height:46px;border-radius:999px;min-width:300px;flex:1 1 300px;max-width:460px;margin-left:auto;padding-left:16px}
+.hx-filtros .campo-busca.hx-busca input{font-size:16px}
+@media(max-width:900px){ .hx-filtros .campo-busca.hx-busca{min-width:0;max-width:none;flex:1 1 100%;margin-left:0} }
+
+/* Compra em lote (2.24.0): produto novo com o visual do modal Novo produto */
+.lc-produto{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.lc-produto .campo-busca{flex:1;min-width:0}
+.lc-produto .cod-btn{min-height:46px}
+.lc-resultados{position:absolute;top:100%;left:0;right:0;margin-top:4px;background:#fff;border:1px solid var(--borda-forte);
+  box-shadow:0 6px 22px rgba(26,26,23,.18);max-height:260px;overflow-y:auto;z-index:30}
+.lc-res-item{padding:10px 14px;cursor:pointer;font-size:15px;border-bottom:1px solid var(--borda)}
+.lc-res-item:last-child{border-bottom:none}
+.lc-res-item:hover{background:var(--amarelo-claro)}
+.lc-res-item small{display:block;font-size:14px;color:var(--texto-sec)}
+.lc-res-marca{color:var(--texto-sec)}
+.lc-res-novo{color:var(--verde);font-weight:600}
+.lc-selecionado{margin:-2px 0 8px;font-size:14px;color:var(--texto-sec)}
+.lc-novo{margin:4px 0 12px;padding:14px;background:#FAF8F2;border:1px dashed var(--borda-forte);border-radius:12px}
+.lc-novo-tit{font-family:var(--display);font-weight:700;font-size:16px;margin-bottom:10px}
+.lc-novo .campo:last-child,.lc-novo .linha-campos:last-child .campo{margin-bottom:0}
+.lc-qtd-custo .campo{margin-bottom:0}
+
+/* Histórico: filtros com caixinhas (Tipo, Categoria, Pagamento) */
+.hx-multi-btn{padding-right:26px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2374726A' stroke-width='2.4'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 9px center;background-size:12px}
+.hx-chip.hx-multi-btn.ativo{background-color:#fff;font-weight:600}
+.hx-pop-multi{left:0;min-width:220px;padding:8px 8px 10px}
+.hx-multi-lista{display:flex;flex-direction:column;max-height:min(340px,55vh);overflow-y:auto;margin-bottom:8px}
+.hx-multi-op{display:flex;align-items:center;gap:10px;padding:8px 8px;border-radius:8px;font-size:15px;cursor:pointer;white-space:nowrap}
+.hx-multi-op:hover{background:var(--amarelo-claro)}
+.hx-multi-op input{width:18px;height:18px;margin:0;accent-color:var(--preto);flex-shrink:0}
+.hx-pop-multi .btn-mini{width:100%}
+.hx-pop-multi .btn-mini:disabled{opacity:.45;cursor:default}
+/* Excel ao lado do olho */
+.hx-excel{position:absolute;right:48px;top:50%;transform:translateY(-50%);height:36px;display:flex;align-items:center;gap:6px;
+  padding:0 12px;border:none;border-radius:999px;background:transparent;color:var(--texto-sec);font-size:14px;font-weight:600}
+.hx-excel:hover{background:rgba(26,26,23,.07);color:var(--texto)}
+.hx-excel svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:620px){
+  #viewHistorico .hx-periodo{justify-content:flex-start;padding-right:136px;gap:2px}
+  .hx-excel{padding:0 10px}
+  #viewHistorico .hx-periodo-rotulo{min-width:0;white-space:nowrap;font-size:16px;padding:6px 6px}
+  .hx-pop-multi{min-width:200px}
+}
+
+/* Inventário: "Já cadastrados no Estoque" vem do próprio Estoque (toque abre o Painel do Produto) */
+.inv-feita .inv-cel{min-height:42px;display:flex;flex-direction:column;justify-content:center;padding:6px 10px;background:#F3F1EA;font-size:15px;min-width:0}
+.inv-feita .inv-nome-cel small{font-size:14px;color:var(--texto-sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inv-feita .inv-qtd-cel,.inv-feita .inv-preco-cel{font-variant-numeric:tabular-nums}
+.inv-feita[onclick]{cursor:pointer}
+.inv-feita[onclick]:hover .inv-cel{background:var(--amarelo-claro)}
+.inv-abrir{font-size:22px;color:var(--texto-sec);text-align:center}
+@media(max-width:620px){ .inv-feita .inv-nome-cel{grid-column:1 / -1} }
+
+/* Ajustes da Loja → Fornecedores */
+.fn-item{cursor:pointer}
+.fn-item:hover{background:#FBFAF6}
+.fn-num{display:flex;flex-direction:column;align-items:flex-end;min-width:96px;font-variant-numeric:tabular-nums}
+.fn-num small{font-size:14px;color:var(--texto-sec)}
+.fn-num b{font-size:16px}
+.fn-num .pos,.fn-tiles .pos{color:var(--verde)}
+.fn-num .neg,.fn-tiles .neg,.fn-tr .neg{color:var(--vermelho)}
+.fn-sem{font-weight:600;color:var(--texto-sec)}
+.fn-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.fn-tiles>div{background:#F6F4EE;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.fn-tiles small{font-size:14px;color:var(--texto-sec)}
+.fn-tiles b{font-family:var(--display);font-size:18px;font-variant-numeric:tabular-nums}
+.fn-sub{font-family:var(--display);font-weight:700;font-size:16px;margin:6px 0 8px}
+.fn-tab{border:1px solid var(--borda);margin-bottom:16px}
+.fn-tr{display:grid;grid-template-columns:minmax(0,1fr) 90px 110px 110px;gap:10px;padding:8px 12px;border-top:1px solid var(--borda);font-size:15px;align-items:center;font-variant-numeric:tabular-nums}
+.fn-tr.fn-tr2{grid-template-columns:minmax(0,1fr) 90px 110px}
+.fn-tr:first-child{border-top:none}
+.fn-tr>span:not(:first-child){text-align:right}
+.fn-tr small{display:block;font-size:14px;color:var(--texto-sec);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fn-th{background:var(--preto);color:#fff;font-size:14px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+@media(max-width:620px){
+  .fn-item{flex-wrap:wrap}
+  .fn-item .pm-info{flex-basis:100%}
+  .fn-num{align-items:flex-start;min-width:0;flex:1}
+  .fn-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fn-tr{grid-template-columns:minmax(0,1fr) 64px 92px;font-size:14px}
+  .fn-tr>span:nth-child(3){display:none}
+  .fn-tr.fn-tr2>span:nth-child(3){display:block}
+  .fn-tr.fn-tr2{grid-template-columns:minmax(0,1fr) 64px 92px}
+}
+
+/* ===== PDV: caixa livre com três botões grandes abaixo do campo de leitura (2.24.0) ===== */
+.pdv-inicio{grid-area:inicio;display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:12px}
+.pdv-inicio:empty,.pdv.ativa .pdv-inicio{display:none}
+.pdv:not(.ativa){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;grid-template-areas:"visor" "leitor" "inicio"}
+.pdv:not(.ativa) .pdv-lado{display:none}
+.pdv-ini{display:flex;align-items:center;gap:14px;min-height:84px;padding:14px 18px;text-align:left;
+  background:var(--card);border:1px solid var(--borda-forte);border-radius:var(--raio);color:var(--texto);font-family:var(--corpo)}
+.pdv-ini:hover{border-color:var(--preto);background:#FFFDF6}
+.pdv-ini svg{width:30px;height:30px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pdv-ini span{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.pdv-ini b{font-family:var(--display);font-size:clamp(18px,1.5vw,22px);font-weight:700}
+.pdv-ini small{font-size:14px;color:var(--texto-sec)}
+.pdv-ini kbd{flex-shrink:0}
+.pdv-ini.primario{background:var(--amarelo);border:2px solid var(--preto)}
+.pdv-ini.primario small{color:rgba(26,26,23,.75)}
+.pdv-ini.primario:hover{filter:brightness(1.04);background:var(--amarelo)}
+@media(max-width:900px){
+  .pdv-inicio{order:5;grid-template-columns:minmax(0,1fr)}
+  .pdv-ini{min-height:68px}
+  .pdv-ini kbd{display:none}
+}
+
+/* Troca: itens devolvidos (crédito) na tabela, no visor e nos totais */
+.pdv-dev-tag{font-style:normal;font-size:14px;font-weight:700;background:var(--vermelho-claro);color:var(--vermelho);padding:1px 8px;border-radius:999px;margin-left:8px;white-space:nowrap}
+.pdv-item.pdv-dev-cab{background:#F6F4EE;font-weight:700}
+.pdv-item.pdv-dev-cab .pdv-item-total{color:var(--vermelho)}
+.pdv-item.pdv-nova-cab .pdv-item-total{color:var(--texto)}
+.pdv-item-dev .pdv-dev-val{color:var(--vermelho)}
+.pdv-tl.total.troco b{color:var(--vermelho)}
+.pdv-tl small{font-size:14px;color:var(--texto-sec);font-weight:400}
+.pdv-visor-in.devolucao .pdv-selo{background:var(--vermelho);color:#fff}
+.pdv-visor-in.devolucao .pdv-marca{color:var(--vermelho)}
+.pdv-fin-total.troco b{color:var(--vermelho)}
+.pdv-fin-zero{margin:4px 0 12px;padding:10px 12px;border-radius:12px;background:#E5F2E6;color:var(--verde);font-weight:600;font-size:15px}
+.pdv-fin-zero[hidden]{display:none}
+.pdv-btn:disabled{opacity:.5;cursor:default}
+.dvc-produto{display:flex;flex-direction:column;gap:2px;margin-bottom:14px;font-size:16px}
+.dvc-produto span{color:var(--texto-sec)}
+.dvc-produto small{font-size:14px;color:var(--texto-sec)}
+/* Histórico: selo Devolução/Troca */
+.hx-tag.dev{background:#F3E8FD;color:#6B2FA3}
+.hx-valor.dev{color:#6B2FA3}
+.hx-valor .hx-credito{display:block;font-size:14px;color:var(--texto-sec);font-weight:400;white-space:nowrap}
+.pdv-preco-rot{font-size:16px;color:var(--texto-sec);text-align:right}
+/* =========================================================
+   2.25.0
+   ========================================================= */
+/* Estoque: busca numa linha própria; filtros de categoria (caixinhas) e faixas */
+.es-busca-linha{margin-bottom:8px}
+.es-busca-linha .campo-busca{border-radius:999px;padding-left:16px}
+.hx-multi-op small{color:var(--texto-sec);font-size:14px}
+/* Estoque: todas as linhas com a mesma altura mínima (a de um produto com marca, nome e modelo) */
+#conteudo .linha{min-height:92px}
+/* Sino: foto do produto no PC (sem foto: quadradinho tracejado, para alinhar) */
+.ini-foto{flex-shrink:0}
+.ini-foto .mini-foto{width:44px;height:44px;flex-basis:44px}
+.ini-item .val .badge-baixo{margin-left:0}
+/* Painel do produto → Dados: foto grande à esquerda no PC, com o link logo abaixo */
+.dp-grade{display:flex;flex-direction:column}
+.dp-foto-col{order:2}
+@media(min-width:901px){
+  #modalMov .modal.pp-largo{max-width:900px}
+  .dp-grade{display:grid;grid-template-columns:260px minmax(0,1fr);gap:24px;align-items:start}
+  .dp-foto-col{order:0}
+  .dp-campos{order:1}
+}
+.dp-foto{aspect-ratio:1/1;width:100%;border:1px solid var(--borda);border-radius:14px;overflow:hidden;background:#fff;display:grid;place-items:center;margin-bottom:12px}
+.dp-foto img{width:100%;height:100%;object-fit:contain;display:block}
+.dp-foto span{display:none;font-size:14px;color:var(--texto-sec);text-align:center;padding:12px}
+.dp-foto.vazia{background:transparent;border:2px dashed var(--borda-forte)}
+.dp-foto.vazia span{display:block}
+.dp-foto.erro span{color:var(--vermelho)}
+/* PDV no celular: a lista da busca abre PARA BAIXO e o campo sobe para o alto da tela (2.25.0) */
+@media(max-width:900px){
+  .pdv-resultados,.pdv.ativa .pdv-resultados{top:calc(100% + 6px);bottom:auto;max-height:min(60vh,420px)}
+  .pdv-leitor{scroll-margin-top:96px}
+}
+/* PDV caixa livre: botão sozinho (Caixa, Administrador) fica com o conteúdo centralizado */
+.pdv-ini:only-child{justify-content:center}
+.pdv-ini:only-child span{flex:0 1 auto;text-align:left}
+.mc-salvar{margin:14px 0 4px}
+
+/* Devolução / troca em modal (2.25.0) */
+.dv-linhas{display:flex;flex-direction:column;gap:14px;margin:6px 0 12px;padding-top:6px}
+.dv-linha{position:relative;border:1px solid var(--borda);padding:12px;background:#fff}
+.dv-prod{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:10px;min-height:46px}
+.dv-prod span{display:flex;flex-direction:column;min-width:0}
+.dv-prod b{font-size:16px}
+.dv-prod small{font-size:14px;color:var(--texto-sec)}
+.dv-prod-busca{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.dv-prod-busca .campo-busca{flex:1;min-width:0;margin-bottom:0}
+.dv-prod-busca .cod-btn{min-height:46px}
+.dv-campos{display:grid;grid-template-columns:auto minmax(0,180px) minmax(0,1fr);gap:12px;align-items:end}
+.dv-campos .campo{margin-bottom:0}
+.dv-campos .pdv-qtd{height:44px}
+.dv-avaria{margin:0 0 10px;font-size:15px}
+@media(max-width:620px){ .dv-campos{grid-template-columns:auto minmax(0,1fr)} .dv-avaria{grid-column:1 / -1;margin:0} }
+.dv-total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:14px 0 6px;padding-top:12px;border-top:1px solid var(--borda)}
+.dv-total b{font-family:var(--display);font-size:24px}
+.dv-resumo-dev{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 12px;background:#F6F4EE;font-size:15px;margin-bottom:14px}
+.dv-resumo-dev b{white-space:nowrap}
+.dv-av{font-style:normal;font-size:14px;font-weight:700;color:var(--vermelho)}
+.dv-credito-grande{text-align:center;margin:8px 0 18px}
+.dv-credito-grande small{display:block;font-size:15px;color:var(--texto-sec)}
+.dv-credito-grande b{font-family:var(--display);font-size:40px;font-weight:800}
+.dv-escolha{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}
+@media(max-width:620px){ .dv-escolha{grid-template-columns:1fr} }
+.dv-itens{margin-top:10px}
+.dv-contas{margin-top:12px}
+.av-sug.esgotado{opacity:.5}
+/* Vale-Troca: em breve (cinza, sem ação; ao passar o mouse aparece "Em breve") */
+.pdv-pag.em-breve{opacity:.5;cursor:not-allowed;filter:grayscale(1)}
+.pdv-pag.em-breve .eb-breve{display:none}
+.pdv-pag.em-breve:hover .eb-nome{display:none}
+.pdv-pag.em-breve:hover .eb-breve{display:inline}
+.pdv-ini:only-child{position:relative}
+.pdv-ini:only-child kbd{position:absolute;right:18px;top:50%;transform:translateY(-50%)}
+/* Métricas: voltar do detalhe da venda para a lista completa */
+.ds-voltar{display:inline-flex;align-items:center;gap:6px;border:none;background:#EFEDE6;border-radius:999px;padding:8px 14px;font-size:15px;font-weight:600;margin:0 0 12px;cursor:pointer}
+.ds-voltar:hover{background:#E2DFD5}
+/* Métricas: Formas de pagamento (largo) + Descontos (pequeno) na mesma linha */
+.ds-grade.ds-grade-pd{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+@media(max-width:900px){ .ds-grade.ds-grade-pd{grid-template-columns:1fr} }
+.ds-desc-compacto{grid-template-columns:1fr !important;gap:10px}
+/* Métricas: tons de azul do Calendário (2.26.0; antes, do mapa Categorias × horário) */
+.ds-ch-cel{display:grid;place-items:center;height:32px;border-radius:4px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--texto)}
+.ds-ch-cel.t0{background:#F1EFE9}
+.ds-ch-cel.t1{background:#D6E6F8}
+.ds-ch-cel.t2{background:#A9CBF0}
+.ds-ch-cel.t3{background:#6FA6E4;color:var(--texto)}
+.ds-ch-cel.t4{background:#2a78d6;color:#fff}
+.ds-ch-cel.t5{background:#17508f;color:#fff}
+.ds-ch-cel[data-tip]{cursor:default}
+.ds-ch-leg{display:flex;align-items:center;gap:4px;margin-top:10px;font-size:14px;color:var(--texto-sec)}
+.ds-ch-leg i{width:22px;height:12px;border-radius:3px}
+.ds-ch-leg span:first-child{margin-right:4px}
+.ds-ch-leg span:last-child{margin-left:4px}
+/* Aparelhos conectados: Permissões à esquerda de Remover (2.26.0) */
+.ap-botoes{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pe-nivel{margin:0 0 12px;font-size:15px}
+.pe-sub{font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--texto-sec);margin:12px 0 6px}
+.pe-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.pe-lista li{position:relative;padding-left:24px}
+.pe-lista li::before{position:absolute;left:0;top:0;font-weight:700}
+.pe-lista.sim li::before{content:'✓';color:var(--verde)}
+.pe-lista.nao li::before{content:'×';color:var(--vermelho)}
+/* Métricas: Categorias × horário (2.26.0, lista com o horário de pico) */
+.ds-ch-lista .ds-rank-topo>span{white-space:normal}
+.ds-ch-pico{font-style:normal;font-weight:400;color:var(--texto-sec)}
+
+/* ===== 2.27.0 ===== */
+/* Histórico: linha "Recebido" (selo azul, sem categoria, link para a venda original) */
+.hx-tag.receb{background:#DCEAFB;color:#17508f}
+.hx-ver-orig{display:block;margin:2px 0 0}
+.hx-valor.neu{color:var(--texto)}
+/* Troca: devolvidos (sem sinal) · linha fina · o que o cliente levou; item com defeito mostra a perda do custo */
+.hx-troca-sep{height:1px;background:var(--borda);margin:4px 16px}
+.hx-prod small.hx-defeito{color:var(--vermelho);text-transform:none;letter-spacing:0}
+/* Rodapés: saldo um pouco maior */
+.hx-saldo .hx-rod-saldo{font-size:15px}
+.hx-saldo .hx-rod-saldo b{font-size:16px}
+.hx-rodape .hx-rod-saldo{font-size:15px;color:#fff}
+.hx-rodape .hx-rod-saldo b{font-size:18px}
+/* Rodapé do período: setinha para recolher / abrir */
+.hx-rod-tog{display:inline-flex;align-items:center;gap:6px;border:none;background:rgba(255,255,255,.1);color:#fff;border-radius:999px;padding:4px 8px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.hx-rod-tog:hover{background:rgba(255,255,255,.2)}
+.hx-rod-tog svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.hx-rodape.recolhido{padding-top:6px;padding-bottom:6px}
+.hx-rodape.recolhido .hx-rod-tog{padding-right:12px}
+@media(max-width:620px){
+  .hx-rodape .hx-rod-tog{grid-column:1 / -1;justify-self:start}
+  .hx-rodape.recolhido{display:flex}
+}
+/* Compra em lote: itens numerados, resumo e campo com erro */
+#compraLinhas{counter-reset:lc}
+.linha-compra{counter-increment:lc}
+.linha-compra::before{content:'Item ' counter(lc);display:block;font-size:14px;font-weight:700;color:var(--texto-sec);margin:0 0 8px}
+.lc-resumo{margin:14px 0 0;padding:10px 12px;background:var(--bg);font-size:15px}
+.lc-resumo:empty{display:none}
+.lc-erro{border-color:var(--vermelho) !important;box-shadow:0 0 0 2px var(--vermelho-claro) !important}
+.lc-aviso{margin:0 0 12px;padding:10px 12px;background:var(--amarelo-claro)}
+/* Editar venda: itens numerados (o ajuste do combo não conta) e resumo */
+#evLista{counter-reset:ev}
+#evLista .ev-linha:not(.ev-ajuste){counter-increment:ev}
+#evLista .ev-linha:not(.ev-ajuste) .ev-nome::before{content:'Item ' counter(ev);display:block;font-size:14px;font-weight:700;color:var(--texto-sec);margin-bottom:2px}
+.ev-resumo span{color:var(--texto-sec)}
+/* Métricas: Categorias × horário sem barras; melhor horário à direita */
+.ds-ch-lista .ds-rank-topo{flex-wrap:wrap;align-items:baseline}
+.ds-ch-lista .ds-ch-melhor{font-weight:600}
+/* Métricas: Calendário centralizado quando é um só (mês); ponto amarelo nos dias com pendência */
+.ds-cal.grande{justify-content:center}
+.ds-ch-leg.centro{justify-content:center}
+.ds-cal .ds-ch-cel{position:relative}
+.ds-cal .ds-ch-cel.com-pend::after{content:'';position:absolute;top:2px;right:2px;width:6px;height:6px;border-radius:50%;background:var(--amarelo);box-shadow:0 0 0 1.5px var(--preto)}
+.ds-cal.grande .ds-ch-cel.com-pend::after{top:5px;right:5px;width:10px;height:10px;box-shadow:0 0 0 2px var(--preto)}
+.ds-cal-leg-pend{display:inline-flex;align-items:center;gap:6px;margin-left:18px}
+.ds-cal-leg-pend i{width:10px;height:10px;border-radius:50%;background:var(--amarelo);box-shadow:0 0 0 2px var(--preto)}
+/* Métricas: detalhe da troca — subtotais da compra nova e do crédito */
+.ds-vd-linha.subtotal{font-weight:600;background:#FAF9F5}
+.ds-vd-linha.subtotal.credito span:not(:first-child){color:var(--vermelho)}
+/* Estoque: "estoque baixo" em amarelo; "Esgotado" continua vermelho */
+.badge-baixo.aviso{background:var(--amarelo-claro);color:#8A6D00}
+.linha .num.es-baixo{color:#8A6D00}
+.linha .num.es-esgotado{color:var(--vermelho)}
+/* Sino: estoque mínimo numa coluna própria (vazia quando o mínimo é 0) */
+.ini-item .ini-min{min-width:76px}
+@media(max-width:620px){ .ini-item{flex-wrap:wrap} .ini-item .nome{flex-basis:calc(100% - 60px)} .ini-item .ini-min{min-width:0;margin-left:auto} .ini-item .ini-min:empty{display:none} }
+/* PDV: ilustração de combo/kit e de produto ou serviço avulso (sem foto) */
+.pdv-foto.pdv-ilus svg{width:100%;height:100%;stroke:none;fill:none}
