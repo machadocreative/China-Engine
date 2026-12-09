@@ -107,6 +107,7 @@ main{flex:1;min-height:0;display:flex;padding:3vh 3vw;gap:2.4vw}
 .cl-foto{flex-shrink:0;width:clamp(90px,16vh,220px);aspect-ratio:1;border-radius:16px;background:var(--bg);border:1px solid var(--borda);overflow:hidden;display:flex;align-items:center;justify-content:center}
 .cl-foto img{width:100%;height:100%;object-fit:contain;background:#fff}
 .cl-foto svg{width:42%;height:42%;stroke:#C4C0B4;fill:none;stroke-width:1.2}
+.cl-foto.cl-ilus svg{width:100%;height:100%;stroke:none;fill:none}   /* 2.27.0: ilustração de combo e avulsos (o app manda o desenho pronto) */
 .cl-prod-info{flex:1;min-width:0}
 .cl-marca{font-size:clamp(14px,1vw,20px);font-weight:600;color:var(--texto-sec);text-transform:uppercase;letter-spacing:.6px}
 .cl-nome{font-family:var(--display);font-weight:700;font-size:clamp(22px,2.4vw,48px);line-height:1.1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -221,7 +222,7 @@ function blocoInsta(cta){
 }
 function blocoProduto(p){
   return `<div class="cl-cartao cl-prod">
-    <div class="cl-foto">${p.foto ? `<img src="${esc(p.foto)}" alt="">` : caixaFoto}</div>
+    <div class="cl-foto${!p.foto && p.ilus ? ' cl-ilus' : ''}">${p.foto ? `<img src="${esc(p.foto)}" alt="">` : (p.ilus || caixaFoto)}</div>
     <div class="cl-prod-info">${p.marca?`<div class="cl-marca">${esc(p.marca)}</div>`:''}<div class="cl-nome">${esc(p.nome)}</div></div>
     <div class="cl-precos">
       ${p.precoPromo!=null ? `<div class="cl-de">${fmt(p.preco)}</div><div class="cl-preco">${fmt(p.precoPromo)}</div><div class="cl-selo">${esc(p.promo)}</div>`

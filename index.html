@@ -779,7 +779,6 @@
     </div>
     <div class="modal-corpo">
       <p class="dica" id="evSobre" style="margin:0 0 12px"></p>
-      <div id="evReceb"></div>
       <div class="linha-campos"><div class="campo"><label>Data</label><input type="date" id="evData"></div><div class="campo"><label>Hora</label><input type="time" id="evHora"></div></div>
       <div class="ev-cab" id="evCab"></div>
       <div class="ev-lista" id="evLista"></div>
@@ -792,6 +791,7 @@
         <button type="button" class="btn btn-claro btn-mini" onclick="evAddAvulso('servico')">+ Serviço avulso</button>
       </div>
       <label class="pdv-fin-rot" style="margin-top:16px">Forma de pagamento</label>
+      <div id="evReceb"></div>
       <div class="pdv-pags" id="evPags"></div>
       <div class="pdv-dividir" id="evDividir" hidden>
         <div class="pdv-div-linha">
@@ -963,17 +963,20 @@
 <div class="overlay" id="modalCompra">
   <div class="modal" style="max-width:680px">
     <div class="modal-cabecalho">
-      <h2>Nova compra em lote</h2>
+      <h2 id="compraTitulo">Nova compra em lote</h2>
       <button class="fechar" onclick="fecharModal('modalCompra')">&times;</button>
     </div>
     <div class="modal-corpo">
+      <p class="dica lc-aviso" id="compraAviso" hidden>Mudar a quantidade ou o custo de uma compra antiga muda o custo das vendas que já saíram dela e, com isso, o lucro nas Métricas e nos Fornecedores.</p>
       <div class="campo"><label>Data da compra</label><input type="date" id="compraData"></div>
       <div class="campo"><label>Fornecedor da compra (opcional)</label><input type="text" id="compraFornecedor" list="listaFornecedores" placeholder="Vale para todos os itens desta compra"></div>
       <div id="compraLinhas"></div>
       <button class="btn btn-claro btn-mini" onclick="adicionarLinhaCompra()">+ Adicionar item</button>
+      <div class="lc-resumo" id="compraResumo"></div>
       <div class="rodape-modal" style="margin-top:16px">
+        <button class="btn btn-vermelho" id="compraExcluir" onclick="excluirCompra()" style="margin-right:auto;display:none">Excluir compra</button>
         <button class="btn btn-claro" onclick="fecharModal('modalCompra')">Cancelar</button>
-        <button class="btn btn-amarelo" onclick="registrarCompraLote()">Registrar compra</button>
+        <button class="btn btn-amarelo" id="compraSalvarBtn" onclick="registrarCompraLote()">Registrar compra</button>
       </div>
     </div>
   </div>

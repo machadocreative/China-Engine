@@ -1773,8 +1773,8 @@ body:not(.nivel-admin) .so-admin{display:none !important}   /* só o aparelho Ad
 .hx-lista:has(+ .hx-rodape:not([hidden])){border-radius:0;padding-bottom:12px}
 @media(max-width:900px){   /* celular/tablet: o ⊕ sobe para não cobrir o rodapé */
   .hx-rodape{padding-right:16px}
-  body.modo-historico:has(#hxRodape:not([hidden])) .fab{bottom:146px}
-  body.modo-historico:has(#hxRodape:not([hidden])) .fab-menu{bottom:214px}
+  body.modo-historico:has(#hxRodape:not([hidden]):not(.recolhido)) .fab{bottom:146px}
+  body.modo-historico:has(#hxRodape:not([hidden]):not(.recolhido)) .fab-menu{bottom:214px}
 }
 @media(max-width:620px){
   .hx-rodape{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;padding:8px 12px}
@@ -2333,3 +2333,63 @@ input.pag-outro{width:100%;padding:10px 12px;border:1px solid var(--borda);borde
 /* Métricas: Categorias × horário (2.26.0, lista com o horário de pico) */
 .ds-ch-lista .ds-rank-topo>span{white-space:normal}
 .ds-ch-pico{font-style:normal;font-weight:400;color:var(--texto-sec)}
+
+/* ===== 2.27.0 ===== */
+/* Histórico: linha "Recebido" (selo azul, sem categoria, link para a venda original) */
+.hx-tag.receb{background:#DCEAFB;color:#17508f}
+.hx-ver-orig{display:block;margin:2px 0 0}
+.hx-valor.neu{color:var(--texto)}
+/* Troca: devolvidos (sem sinal) · linha fina · o que o cliente levou; item com defeito mostra a perda do custo */
+.hx-troca-sep{height:1px;background:var(--borda);margin:4px 16px}
+.hx-prod small.hx-defeito{color:var(--vermelho);text-transform:none;letter-spacing:0}
+/* Rodapés: saldo um pouco maior */
+.hx-saldo .hx-rod-saldo{font-size:15px}
+.hx-saldo .hx-rod-saldo b{font-size:16px}
+.hx-rodape .hx-rod-saldo{font-size:15px;color:#fff}
+.hx-rodape .hx-rod-saldo b{font-size:18px}
+/* Rodapé do período: setinha para recolher / abrir */
+.hx-rod-tog{display:inline-flex;align-items:center;gap:6px;border:none;background:rgba(255,255,255,.1);color:#fff;border-radius:999px;padding:4px 8px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.hx-rod-tog:hover{background:rgba(255,255,255,.2)}
+.hx-rod-tog svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.hx-rodape.recolhido{padding-top:6px;padding-bottom:6px}
+.hx-rodape.recolhido .hx-rod-tog{padding-right:12px}
+@media(max-width:620px){
+  .hx-rodape .hx-rod-tog{grid-column:1 / -1;justify-self:start}
+  .hx-rodape.recolhido{display:flex}
+}
+/* Compra em lote: itens numerados, resumo e campo com erro */
+#compraLinhas{counter-reset:lc}
+.linha-compra{counter-increment:lc}
+.linha-compra::before{content:'Item ' counter(lc);display:block;font-size:14px;font-weight:700;color:var(--texto-sec);margin:0 0 8px}
+.lc-resumo{margin:14px 0 0;padding:10px 12px;background:var(--bg);font-size:15px}
+.lc-resumo:empty{display:none}
+.lc-erro{border-color:var(--vermelho) !important;box-shadow:0 0 0 2px var(--vermelho-claro) !important}
+.lc-aviso{margin:0 0 12px;padding:10px 12px;background:var(--amarelo-claro)}
+/* Editar venda: itens numerados (o ajuste do combo não conta) e resumo */
+#evLista{counter-reset:ev}
+#evLista .ev-linha:not(.ev-ajuste){counter-increment:ev}
+#evLista .ev-linha:not(.ev-ajuste) .ev-nome::before{content:'Item ' counter(ev);display:block;font-size:14px;font-weight:700;color:var(--texto-sec);margin-bottom:2px}
+.ev-resumo span{color:var(--texto-sec)}
+/* Métricas: Categorias × horário sem barras; melhor horário à direita */
+.ds-ch-lista .ds-rank-topo{flex-wrap:wrap;align-items:baseline}
+.ds-ch-lista .ds-ch-melhor{font-weight:600}
+/* Métricas: Calendário centralizado quando é um só (mês); ponto amarelo nos dias com pendência */
+.ds-cal.grande{justify-content:center}
+.ds-ch-leg.centro{justify-content:center}
+.ds-cal .ds-ch-cel{position:relative}
+.ds-cal .ds-ch-cel.com-pend::after{content:'';position:absolute;top:2px;right:2px;width:6px;height:6px;border-radius:50%;background:var(--amarelo);box-shadow:0 0 0 1.5px var(--preto)}
+.ds-cal.grande .ds-ch-cel.com-pend::after{top:5px;right:5px;width:10px;height:10px;box-shadow:0 0 0 2px var(--preto)}
+.ds-cal-leg-pend{display:inline-flex;align-items:center;gap:6px;margin-left:18px}
+.ds-cal-leg-pend i{width:10px;height:10px;border-radius:50%;background:var(--amarelo);box-shadow:0 0 0 2px var(--preto)}
+/* Métricas: detalhe da troca — subtotais da compra nova e do crédito */
+.ds-vd-linha.subtotal{font-weight:600;background:#FAF9F5}
+.ds-vd-linha.subtotal.credito span:not(:first-child){color:var(--vermelho)}
+/* Estoque: "estoque baixo" em amarelo; "Esgotado" continua vermelho */
+.badge-baixo.aviso{background:var(--amarelo-claro);color:#8A6D00}
+.linha .num.es-baixo{color:#8A6D00}
+.linha .num.es-esgotado{color:var(--vermelho)}
+/* Sino: estoque mínimo numa coluna própria (vazia quando o mínimo é 0) */
+.ini-item .ini-min{min-width:76px}
+@media(max-width:620px){ .ini-item{flex-wrap:wrap} .ini-item .nome{flex-basis:calc(100% - 60px)} .ini-item .ini-min{min-width:0;margin-left:auto} .ini-item .ini-min:empty{display:none} }
+/* PDV: ilustração de combo/kit e de produto ou serviço avulso (sem foto) */
+.pdv-foto.pdv-ilus svg{width:100%;height:100%;stroke:none;fill:none}
