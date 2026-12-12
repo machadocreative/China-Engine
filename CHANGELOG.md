@@ -48,6 +48,28 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 
 ---
 
+## [2.29.0] - 2026-12-12
+
+### Adicionado
+
+- **Metas** (novo bloco em Ajustes da Loja): metas de **faturamento** e de **lucro** para o **dia**, a **semana** (domingo a sábado) e o **mês**, numa tabela de 3 linhas × 2 colunas. Campo em branco = sem meta.
+  - Embaixo de cada meta, quanto já foi feito no período atual e a porcentagem ("R$ 210,00 nesta semana · 70%"); meta batida fica verde.
+  - A conta é a mesma das Métricas: fiado entra no dia em que o dinheiro entra e troca conta pelo valor líquido.
+  - **Meta batida:** o aparelho que registrou a venda **comemora** (confete e um cartão "Meta batida!" com o valor feito e a meta) e os **outros aparelhos conectados recebem uma notificação**. Os outros aparelhos que estiverem abertos também comemoram quando a sincronização chega. Cada meta comemora **uma vez por período**.
+  - Meta de **lucro**: a comemoração só aparece nos aparelhos que veem lucro (Gerente e Administrador), e a notificação não mostra o valor.
+- **Métricas → Evolução no tempo:** as metas viram **linhas pontilhadas** (faturamento em azul, lucro em laranja), sempre de acordo com o período escolhido: gráfico por dia usa a meta do dia; gráfico por mês (períodos longos, como o ano) usa a meta do mês. O balão do gráfico mostra a meta de cada ponto, com ✓ quando foi batida.
+- **Métricas → Desempenho:** quando o período escolhido é um dia, uma semana ou um mês, os cartões de Faturamento e Lucro bruto mostram a meta do período, a porcentagem e uma barrinha de progresso.
+
+---
+
+## [2.28.1] - 2026-12-11
+
+### Corrigido
+
+- **Ajustes da Loja ficava em branco** depois de ligar as Divulgações: ao tocar na chave de ligar/desligar, a página inteira "pulava" para baixo e o topo e os blocos sumiam da tela. A chave agora fica presa ao próprio lugar. A correção vale para todas as chaves desse tipo (Divulgações, Módulo Serviços, Modo Faz-de-Conta).
+
+---
+
 ## [2.28.0] - 2026-12-11
 
 ### Adicionado
@@ -1559,37 +1581,3 @@ Primeira versão do MVP — controle de estoque com custo por lote.
   somem ao limpar o navegador e não sincronizam entre dispositivos. Por isso o backup em JSON
   é a forma recomendada de proteger os dados nesta fase.
 - Aplicativo estático (HTML + CSS + JS), pensado para hospedagem no GitHub Pages.
-
-<!-- Ao publicar no GitHub, troque o "#" abaixo pelos links de comparação do seu repositório,
-     ex.: https://github.com/machadocreative/China-Engine/releases/tag/v0.3.0 -->
-[Não lançado]: #
-[2.3.1]: #
-[2.3.0]: #
-[2.2.0]: #
-[2.1.0]: #
-[2.0.0]: #
-[1.0.0]: #
-[0.10.0]: #
-[0.9.4]: #
-[0.9.3]: #
-[0.9.2]: #
-[0.9.1]: #
-[0.9.0]: #
-[0.8.6]: #
-[0.8.5]: #
-[0.8.4]: #
-[0.8.3]: #
-[0.8.2]: #
-[0.8.1]: #
-[0.8.0]: #
-[0.7.0]: #
-[0.6.0]: #
-[0.5.1]: #
-[0.5.0]: #
-[0.4.1]: #
-[0.4.0]: #
-[0.3.1]: #
-[0.3.0]: #
-[0.2.1]: #
-[0.2.0]: #
-[0.1.0]: #

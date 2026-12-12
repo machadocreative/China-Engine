@@ -760,7 +760,7 @@ header .acoes [data-view].fora{display:none}
 }
 .sbx-faixa[hidden]{display:none}
 .sbx-faixa .btn{background:var(--preto);color:#fff;border:none}
-.sbx-chave{display:flex;align-items:center;gap:12px;cursor:pointer;font-weight:600;font-size:15px;width:max-content;max-width:100%}
+.sbx-chave{position:relative;display:flex;align-items:center;gap:12px;cursor:pointer;font-weight:600;font-size:15px;width:max-content;max-width:100%}
 .sbx-chave input{position:absolute;opacity:0;width:1px;height:1px}
 .sbx-chave i{position:relative;width:52px;height:30px;border-radius:999px;background:#CFCCC2;transition:background .15s;flex-shrink:0}
 .sbx-chave i::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}
@@ -2405,3 +2405,31 @@ input.pag-outro{width:100%;padding:10px 12px;border:1px solid var(--borda);borde
 .div-item.fora .pm-info b{color:var(--texto-sec)}
 .div-item small s{color:var(--texto-sec)}
 .div-fora{color:var(--vermelho)}
+
+/* ===== 2.29.0: Metas ===== */
+.mt-tabela{display:flex;flex-direction:column;border:1px solid var(--borda)}
+.mt-linha{display:grid;grid-template-columns:90px minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start;padding:10px 12px;border-top:1px solid var(--borda);background:#fff}
+.mt-linha:first-child{border-top:none}
+.mt-cab{background:var(--preto);color:#fff;font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:8px 12px}
+.mt-per{font-weight:700;font-size:15px;align-self:center}
+.mt-cel input{width:100%;height:40px;padding:0 10px;font-size:15px;border:1px solid var(--borda-forte);border-radius:10px;background:#fff;text-align:right}
+.mt-cel small{display:block;margin-top:4px;font-size:14px;color:var(--texto-sec)}
+.mt-cel small.mt-ok{color:var(--verde);font-weight:600}
+@media(max-width:560px){ .mt-linha{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);gap:8px;padding:8px} .mt-cab{font-size:14px;letter-spacing:0} }
+/* Comemoração da meta batida */
+.meta-festa{position:fixed;inset:0;z-index:190;display:flex;align-items:center;justify-content:center;background:rgba(26,26,23,.35);padding:20px}
+.meta-festa[hidden]{display:none}
+.meta-cartao{background:var(--card);border:3px solid var(--preto);box-shadow:10px 10px 0 var(--amarelo);border-radius:20px;padding:26px 30px;max-width:460px;width:100%;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;animation:meta-surge .5s cubic-bezier(.3,1.5,.5,1) both}
+.meta-ic svg{width:64px;height:64px;fill:none;stroke:var(--vermelho);stroke-width:2}
+.meta-cartao b{font-family:var(--display);font-weight:800;font-size:30px}
+.meta-cartao span{font-size:16px}
+.meta-cartao em{font-style:normal;font-weight:700;color:var(--verde)}
+.meta-cartao small{font-size:14px;color:var(--texto-sec);margin-top:6px}
+@keyframes meta-surge{0%{transform:scale(.6);opacity:0}100%{transform:none;opacity:1}}
+/* Métricas: metas no gráfico e no cartão Desempenho */
+.ds-legenda i.ds-leg-meta{background:none !important;border-top:3px dotted currentColor;height:0;align-self:center}
+.ds-meta-prog{display:block;margin-top:4px}
+.ds-meta-prog.ok{color:var(--verde) !important;font-weight:600}
+.ds-meta-barra{display:block;height:4px;background:#EFEDE6;margin-top:4px;overflow:hidden}
+.ds-meta-barra i{display:block;height:100%;background:var(--preto)}
+.ds-meta-prog.ok + .ds-meta-barra i{background:var(--verde)}

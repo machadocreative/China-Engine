@@ -344,6 +344,11 @@
     <ul class="pm-lista" id="cfgPromoLista"></ul>
     <div class="cfg-acoes"><button class="btn btn-escuro" onclick="abrirPromocao()">+ Nova promoção</button></div>
   </div>
+  <div class="cfg-bloco so-gerente" id="cfgMetasBloco">
+    <div class="cfg-cab"><h3>Metas</h3>
+      <small>Metas de faturamento e de lucro para o dia, a semana (domingo a sábado) e o mês. Deixe em branco o que não quiser acompanhar. Quando uma meta é batida, o aparelho comemora e os outros aparelhos conectados recebem um aviso. As metas também aparecem no gráfico "Evolução no tempo" das Métricas.</small></div>
+    <div class="mt-tabela" id="cfgMetas"></div>
+  </div>
   <div class="cfg-bloco so-gerente" id="cfgDivBloco">
     <div class="cfg-cab"><h3>Divulgações na tela do cliente</h3>
       <small>Com o caixa livre, a tela do cliente passa a mostrar os produtos escolhidos aqui, um de cada vez, com foto, nome e preço (e a promoção, se houver). Some na hora em que uma venda começa. Produtos sem foto ou esgotados ficam de fora.</small></div>
@@ -1368,6 +1373,7 @@
 </div>
 
 <div id="toast"></div>
+<div class="meta-festa" id="metaFesta" hidden onclick="metaFestaFechar()"></div>
 <div class="ds-tip" id="dsTip" role="tooltip"></div>
 
 <!-- ===== Botão de ação flutuante (⊕) ===== -->

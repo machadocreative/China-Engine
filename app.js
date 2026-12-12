@@ -1,7 +1,7 @@
 /* =========================================================
    CONFIGURAÇÃO
    ========================================================= */
-const VERSAO = '2.28.0';
+const VERSAO = '2.29.0';
 const CHAVE = 'chinatown_estoque_v1';
 
 /* Senha do gerente para alterar preço (na saída e na edição do produto).
@@ -32,7 +32,7 @@ let estado = Armazenamento.ler() || criarExemplo();
 let ordenarPor = 'nome';
 let direcao = 'asc';
 
-function salvar(){ Armazenamento.gravar(estado); if(typeof atualizarAlertas==='function') atualizarAlertas(); if(typeof syncMarcarAlteracao==='function') syncMarcarAlteracao(); }
+function salvar(){ Armazenamento.gravar(estado); if(typeof atualizarAlertas==='function') atualizarAlertas(); if(typeof syncMarcarAlteracao==='function') syncMarcarAlteracao(); if(typeof metasAgendar==='function') metasAgendar(); }
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
 function hoje(){ return isoDe(new Date()); }   // data local do aparelho (não UTC: depois das 21h o UTC já é o dia seguinte)
 function prod(id){ return estado.produtos.find(p=>p.id===id); }
@@ -4445,7 +4445,7 @@ function renderViewAtual(){
    ========================================================= */
 function renderConfig(){
   nivelRenderConfig(); senhaRenderAviso();
-  syncRenderConfig(); pushRenderConfig(); sandboxTela(); renderPromocoes(); renderDivulgacoes(); servicosTela(); inventarioResumo(); dispositivosRender(); renderCombos(); renderFornecedores(); leitorRenderConfig();
+  syncRenderConfig(); pushRenderConfig(); sandboxTela(); renderPromocoes(); renderMetas(); renderDivulgacoes(); servicosTela(); inventarioResumo(); dispositivosRender(); renderCombos(); renderFornecedores(); leitorRenderConfig();
   if(viewAtual==='loja' && acessoTotal()) pixCarregar();   // 2.26.0: Pix recebidos é o primeiro bloco de Ajustes da Loja
   catEditando = null; renderCategorias();
   const u = estado.config && estado.config.ultimoBackup;
@@ -4894,9 +4894,9 @@ function renderDesempenho(){
     <div class="ds-card">
       <div class="ds-cab"><div><h3>Desempenho</h3><small>Vendas do período: quanto entrou, quanto custou o que foi vendido e quanto sobrou</small></div></div>
       <div class="ds-tiles ds-tiles-card">
-        <div class="ds-tile"><span>Faturamento</span><b>${fmtBRL(fat)}</b><small>${fmtQtd({ qtd:soma(vendas,'qtd'), qtdS:soma(vendas,'qtdS') })}</small></div>
+        <div class="ds-tile"><span>Faturamento</span><b>${fmtBRL(fat)}</b><small>${fmtQtd({ qtd:soma(vendas,'qtd'), qtdS:soma(vendas,'qtdS') })}</small>${dsMetaProg('fat', fat)}</div>
         <div class="ds-tile"><span>Custo das vendas</span><b>${fmtBRL(custo)}</b></div>
-        <div class="ds-tile"><span>Lucro bruto</span><b class="${lucro<0?'neg':''}">${fmtBRL(lucro)}</b></div>
+        <div class="ds-tile"><span>Lucro bruto</span><b class="${lucro<0?'neg':''}">${fmtBRL(lucro)}</b>${dsMetaProg('lucro', lucro)}</div>
         <div class="ds-tile"><span>Margem</span><b class="${margem<0?'neg':''}">${fmtPctDs(margem)}</b></div>
       </div>
     </div>
@@ -4923,6 +4923,13 @@ function renderDesempenho(){
   ligarCrosshair();
 }
 
+/* 2.29.0: progresso da meta no cartão Desempenho, quando o período escolhido é um dia, uma semana ou um mês */
+function dsMetaProg(tipo, feito){
+  const per = { dia:'dia', semana:'semana', mes:'mes' }[dsPeriodo.tipo]; if(!per) return '';
+  const meta = metasConfig()[per][tipo]; if(!meta) return '';
+  const pct = Math.round(feito/meta*100), ok = feito>=meta;
+  return `<small class="ds-meta-prog${ok?' ok':''}">${ok ? 'Meta batida · ' : 'Meta '}${fmtBRL(meta)} · ${pct}%</small><span class="ds-meta-barra"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></span>`;
+}
 /* ----- A receber (2.26.0): só aparece se houver pelo menos R$ 0,01 pendente (de qualquer data) ----- */
 function dsBlocoAReceber(){
   const pend = pendenciasLista(), tot = cent(pend.reduce((s,x)=>s+x.valor, 0));
@@ -4979,10 +4986,14 @@ function dsBlocoEvolucao(vendas, de, ate, aqs){
   pontos.forEach(p=>p.aq = 0);
   aqs.forEach(a=>{ const i = idx.get(porMes ? a.data.slice(0,7) : a.data); if(i!=null) pontos[i].aq += a.valor; });
   const temAq = aqs.length>0;
-  dsSerie = { pontos, porMes };
+  // 2.29.0: metas no gráfico — pontos por dia usam a meta do dia; pontos por mês, a meta do mês
+  const mt = metasConfig()[porMes ? 'mes' : 'dia'], verLucro = acessoTotal() || nivelAtual()==='consulta';
+  const mf = mt.fat || 0, ml = verLucro ? (mt.lucro || 0) : 0;
+  pontos.forEach(p=>{ p.mf = mf; p.ml = ml; });
+  dsSerie = { pontos, porMes, mf, ml };
   return `<div class="ds-card">
-    <div class="ds-cab"><div><h3>Evolução no tempo</h3><small>${porMes?'Por mês':'Por dia'} · faturamento, lucro${temAq?' e aquisições':''}</small></div>
-      <div class="ds-legenda"><span><i style="background:${DS_COR.fat}"></i>Faturamento</span><span><i style="background:${DS_COR.lucro}"></i>Lucro</span>${temAq?`<span><i class="ds-leg-tracejado" style="color:${DS_COR.aq}"></i>Aquisições</span>`:''}</div></div>
+    <div class="ds-cab"><div><h3>Evolução no tempo</h3><small>${porMes?'Por mês':'Por dia'} · ${['faturamento','lucro'].concat(temAq?['aquisições']:[], mf||ml?['metas']:[]).join(', ').replace(/, ([^,]*)$/,' e $1')}</small></div>
+      <div class="ds-legenda"><span><i style="background:${DS_COR.fat}"></i>Faturamento</span><span><i style="background:${DS_COR.lucro}"></i>Lucro</span>${temAq?`<span><i class="ds-leg-tracejado" style="color:${DS_COR.aq}"></i>Aquisições</span>`:''}${mf?`<span><i class="ds-leg-meta" style="color:${DS_COR.fat}"></i>Meta de faturamento ${porMes?'(mês)':'(dia)'}</span>`:''}${ml?`<span><i class="ds-leg-meta" style="color:${DS_COR.lucro}"></i>Meta de lucro ${porMes?'(mês)':'(dia)'}</span>`:''}</div></div>
     <div class="ds-linha-wrap" id="dsLinha">${svgLinha(pontos)}</div>
   </div>`;
 }
@@ -4990,7 +5001,7 @@ function svgLinha(pontos){
   const W = Math.max(300, Math.min(944, (document.getElementById('dsConteudo')?.clientWidth||900) - 34)), H = 220;
   const m = { l:58, r:16, t:14, b:26 };
   const iw = W-m.l-m.r, ih = H-m.t-m.b;
-  const maxV = topoEixo(Math.max(...pontos.map(p=>Math.max(p.fat,p.lucro,p.aq||0)), 0));
+  const maxV = topoEixo(Math.max(...pontos.map(p=>Math.max(p.fat,p.lucro,p.aq||0,p.mf||0,p.ml||0)), 0));
   const temAq = pontos.some(p=>p.aq>0);
   const minV = Math.min(0, ...pontos.map(p=>p.lucro));
   const minE = minV<0 ? -topoEixo(-minV) : 0;
@@ -5007,6 +5018,8 @@ function svgLinha(pontos){
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Faturamento, lucro${temAq?' e aquisições':''} ${dsSerie&&dsSerie.porMes?'por mês':'por dia'}">
     ${grade}${rot}
     <path d="${area}" fill="${DS_COR.fat}" opacity=".1"/>
+    ${pontos[0].mf ? `<line x1="${m.l}" x2="${W-m.r}" y1="${y(pontos[0].mf)}" y2="${y(pontos[0].mf)}" stroke="${DS_COR.fat}" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round" opacity=".9"/>` : ''}
+    ${pontos[0].ml ? `<line x1="${m.l}" x2="${W-m.r}" y1="${y(pontos[0].ml)}" y2="${y(pontos[0].ml)}" stroke="${DS_COR.lucro}" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round" opacity=".9"/>` : ''}
     <path d="${caminho('fat')}" fill="none" stroke="${DS_COR.fat}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
     <path d="${caminho('lucro')}" fill="none" stroke="${DS_COR.lucro}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
     ${temAq ? `<path d="${caminho('aq')}" fill="none" stroke="${DS_COR.aq}" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round"/>
@@ -5039,7 +5052,9 @@ function ligarCrosshair(){
     mostrarTip(`<b>${dsSerie.porMes ? p.rotulo : fmtData(p.chave)+' · '+SEMANA_CURTA[dataDe(p.chave).getDay()]}</b>
       <span><i style="background:${DS_COR.fat}"></i>Faturamento <em>${fmtBRL(p.fat)}</em></span>
       <span><i style="background:${DS_COR.lucro}"></i>Lucro <em>${fmtBRL(p.lucro)}</em></span>${g.querySelector('.ds-cruz-a') ? `
-      <span><i style="background:${DS_COR.aq}"></i>Aquisições <em>${fmtBRL(p.aq||0)}</em></span>` : ''}
+      <span><i style="background:${DS_COR.aq}"></i>Aquisições <em>${fmtBRL(p.aq||0)}</em></span>` : ''}${p.mf ? `
+      <span class="ds-tip-meta"><i style="background:${DS_COR.fat}"></i>Meta de faturamento <em>${fmtBRL(p.mf)}${p.fat>=p.mf ? ' ✓' : ''}</em></span>` : ''}${p.ml ? `
+      <span class="ds-tip-meta"><i style="background:${DS_COR.lucro}"></i>Meta de lucro <em>${fmtBRL(p.ml)}${p.lucro>=p.ml ? ' ✓' : ''}</em></span>` : ''}
       <span class="ds-tip-sec">${fmtQtd(p)}</span>`, bx.left+X, bx.top + +d.t);
   };
   r.addEventListener('mousemove', mover);
@@ -6477,7 +6492,7 @@ async function sincronizar(){
     else if(syncDeNovo){ syncDeNovo = false; syncAgendar(1500); }
   }
 }
-function syncAtualizarTela(){ render(); renderViewAtual(); if(typeof atualizarAlertas==='function') atualizarAlertas(); }
+function syncAtualizarTela(){ render(); renderViewAtual(); if(typeof atualizarAlertas==='function') atualizarAlertas(); metasComemorarRemotas(); }
 /* Recebe os dados da nuvem quando este aparelho não tem nada pendente */
 function syncAdotarRemoto(rem){
   if(!rem.dados) return;
@@ -8113,6 +8128,129 @@ async function abrirTelaCliente(){
   setTimeout(()=>{ telaClienteEnviar(); renderPdv(); }, 800);
 }
 /* =========================================================
+   METAS (2.29.0) — faturamento e lucro por dia, semana (dom–sáb) e mês, em Ajustes da Loja.
+   - Conta igual às Métricas (vendasDe): fiado entra no dia em que o dinheiro entra; troca pelo líquido.
+   - Meta batida: o aparelho que registrou comemora (confete + cartão) e avisa os outros (notificação);
+     os outros aparelhos abertos também comemoram quando a sincronização traz a novidade.
+   - estado.config.metas = { dia:{fat,lucro}, semana:{…}, mes:{…} } (valores em R$; vazio = sem meta)
+     estado.config.metasBatidas = { 'dia:2026-12-12:fat': quando, … } (para comemorar uma vez só; guarda 70 dias)
+   - Meta de lucro: a comemoração e o cartão só aparecem em aparelhos de acesso total; o aviso não leva o valor.
+   ========================================================= */
+const METAS_PER = [['dia','Dia'], ['semana','Semana'], ['mes','Mês']];
+const METAS_TIPO = [['fat','Faturamento'], ['lucro','Lucro']];
+const METAS_VISTAS_CHAVE = 'chinatown_metas_vistas';
+function metasConfig(){
+  const c = (estado.config && estado.config.metas) || {};
+  const out = {};
+  METAS_PER.forEach(([k])=>{ const x = c[k] || {}; out[k] = { fat:+x.fat>0 ? +x.fat : 0, lucro:+x.lucro>0 ? +x.lucro : 0 }; });
+  return out;
+}
+function metasTem(){ const m = metasConfig(); return METAS_PER.some(([k])=>m[k].fat || m[k].lucro); }
+function metaSalvar(per, tipo, valor){
+  estado.config = estado.config || {};
+  const m = metasConfig(), v = cent(parseFloat(String(valor).replace(',','.')));
+  m[per][tipo] = v>0 ? v : 0;
+  estado.config.metas = m;
+  registrarLog('cadastro', 'Meta alterada', `${METAS_PER.find(x=>x[0]===per)[1]} · ${METAS_TIPO.find(x=>x[0]===tipo)[1]}: ${m[per][tipo] ? brl(m[per][tipo]) : 'sem meta'}`);
+  salvar(); renderMetas();
+  if(viewAtual==='desempenho') renderDesempenho();
+}
+/* Intervalos do período atual (hoje) */
+function metasIntervalos(){
+  const h = hoje();
+  return { dia:{ de:h, ate:h, ref:h }, semana:{ ...intervaloDe({ tipo:'semana', ref:h }) }, mes:{ ...intervaloDe({ tipo:'mes', ref:h }) } };
+}
+/* Quanto já foi feito em cada período (faturamento e lucro, como nas Métricas) */
+function metasProgresso(){
+  const iv = metasIntervalos();
+  const ini = iv.semana.de < iv.mes.de ? iv.semana.de : iv.mes.de;
+  const vs = vendasDe(ini, hoje());
+  const out = {};
+  METAS_PER.forEach(([k])=>{
+    const xs = vs.filter(v=>v.data>=iv[k].de && v.data<=iv[k].ate);
+    const fat = cent(soma(xs,'receita')), lucro = cent(fat - soma(xs,'custo'));
+    out[k] = { fat, lucro, de:iv[k].de, ate:iv[k].ate };
+  });
+  return out;
+}
+function metaChave(per, tipo, iv){ return `${per}:${per==='mes' ? iv.de.slice(0,7) : iv.de}:${tipo}`; }
+function renderMetas(){
+  const el = document.getElementById('cfgMetas'); if(!el) return;
+  const m = metasConfig(), pr = metasTem() ? metasProgresso() : null;
+  const agora = { dia:'hoje', semana:'nesta semana', mes:'neste mês' };
+  el.innerHTML = `<div class="mt-linha mt-cab"><span></span>${METAS_TIPO.map(([,r])=>`<span>${r}</span>`).join('')}</div>`
+    + METAS_PER.map(([k, rot])=>`<div class="mt-linha"><span class="mt-per">${rot}</span>${METAS_TIPO.map(([t, rt])=>{
+      const meta = m[k][t], feito = pr ? pr[k][t] : 0, pct = meta ? Math.round(feito/meta*100) : 0;
+      return `<div class="mt-cel"><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Sem meta" value="${meta || ''}" aria-label="Meta de ${rt.toLowerCase()} por ${rot.toLowerCase()}" onchange="metaSalvar('${k}','${t}',this.value)">
+        ${meta ? `<small class="${feito>=meta?'mt-ok':''}">${fmtBRL(feito)} ${agora[k]} · ${pct}%${feito>=meta?' · batida':''}</small>` : ''}</div>`; }).join('')}</div>`).join('');
+}
+/* Confere as metas depois de cada alteração (com um pequeno atraso, para juntar várias de uma vez) */
+let metasTimer = null;
+function metasAgendar(){ clearTimeout(metasTimer); metasTimer = setTimeout(metasVerificar, 400); }
+function metasVistas(){ try{ return JSON.parse(localStorage.getItem(METAS_VISTAS_CHAVE)||'{}') || {}; }catch(e){ return {}; } }
+function metasMarcarVistas(chaves){
+  const v = metasVistas(), lim = Date.now() - 70*86400000;
+  chaves.forEach(c=>v[c] = Date.now());
+  Object.keys(v).forEach(c=>{ if(v[c] < lim) delete v[c]; });
+  try{ localStorage.setItem(METAS_VISTAS_CHAVE, JSON.stringify(v)); }catch(e){}
+}
+function metasVerificar(){
+  if(!metasTem() || nivelAtual()==='consulta') return;
+  const m = metasConfig(), pr = metasProgresso(), iv = metasIntervalos();
+  const batidas = { ...((estado.config && estado.config.metasBatidas) || {}) }, novas = [];
+  METAS_PER.forEach(([k])=>METAS_TIPO.forEach(([t])=>{
+    const meta = m[k][t]; if(!meta) return;
+    const ch = metaChave(k, t, iv[k]);
+    if(pr[k][t] >= meta && !batidas[ch]){ batidas[ch] = Date.now(); novas.push({ per:k, tipo:t, chave:ch, feito:pr[k][t], meta }); }
+  }));
+  if(!novas.length) return;
+  const lim = Date.now() - 70*86400000;
+  Object.keys(batidas).forEach(c=>{ if(batidas[c] < lim) delete batidas[c]; });
+  estado.config = estado.config || {};
+  estado.config.metasBatidas = batidas;
+  Armazenamento.gravar(estado);
+  if(typeof syncMarcarAlteracao==='function') syncMarcarAlteracao();
+  novas.forEach(n=>{
+    const rot = `${METAS_TIPO.find(x=>x[0]===n.tipo)[1]} ${n.per==='dia' ? 'do dia' : n.per==='semana' ? 'da semana' : 'do mês'}`;
+    registrarLog('venda', 'Meta batida', `${rot}${n.tipo==='fat' ? ` · ${brl(n.feito)} de ${brl(n.meta)}` : ''}`, n.tipo==='fat' ? n.feito : null);
+    enfileirarAviso(`Meta batida · ${rot}`, n.tipo==='fat' ? `${brl(n.feito)} de ${brl(n.meta)}` : 'A meta de lucro foi alcançada.', 'meta-'+n.chave, 'meta');
+  });
+  metasMarcarVistas(novas.map(n=>n.chave));
+  metaComemorar(novas);
+  if(viewAtual==='loja') renderMetas();
+}
+/* Outro aparelho bateu a meta: comemora aqui também (sem avisar de novo) */
+function metasComemorarRemotas(){
+  const b = (estado.config && estado.config.metasBatidas) || {}, vistas = metasVistas();
+  if(!metasTem()) return;
+  const iv = metasIntervalos(), m = metasConfig(), novas = [];
+  METAS_PER.forEach(([k])=>METAS_TIPO.forEach(([t])=>{
+    const ch = metaChave(k, t, iv[k]);
+    if(b[ch] && !vistas[ch]) novas.push({ per:k, tipo:t, chave:ch, meta:m[k][t] });
+  }));
+  if(!novas.length) return;
+  metasMarcarVistas(novas.map(n=>n.chave));
+  const pr = metasProgresso();
+  novas.forEach(n=>n.feito = pr[n.per][n.tipo]);
+  metaComemorar(novas);
+}
+let metaFestaTimer = null;
+function metaComemorar(lista){
+  const ver = lista.filter(n=>n.tipo==='fat' || acessoTotal());   // meta de lucro: só quem vê lucro
+  if(!ver.length) return;
+  const el = document.getElementById('metaFesta'); if(!el) return;
+  el.innerHTML = `<div class="meta-cartao" role="status">
+    <div class="meta-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg></div>
+    <b>${ver.length>1 ? 'Metas batidas!' : 'Meta batida!'}</b>
+    ${ver.map(n=>`<span>${n.tipo==='fat' ? 'Faturamento' : 'Lucro'} ${n.per==='dia' ? 'do dia' : n.per==='semana' ? 'da semana' : 'do mês'}: <em>${fmtBRL(n.feito)}</em> de ${fmtBRL(n.meta)}</span>`).join('')}
+    <small>Toque para fechar</small></div>`;
+  el.hidden = false;
+  festejar();
+  clearTimeout(metaFestaTimer); metaFestaTimer = setTimeout(metaFestaFechar, 7000);
+}
+function metaFestaFechar(){ const el = document.getElementById('metaFesta'); if(el) el.hidden = true; clearTimeout(metaFestaTimer); }
+
+/* =========================================================
    DIVULGAÇÕES NA TELA DO CLIENTE (2.28.0) — "descanso de tela"
    Com o caixa livre há X tempo, a tela do cliente mostra, um de cada vez, os produtos escolhidos em
    Ajustes da Loja (+ os que estão em promoção, se a opção estiver ligada): foto, nome, preço e promoção,
@@ -8387,6 +8525,7 @@ document.getElementById('versao').textContent = VERSAO;   // a versão aparece s
 render();
 atualizarAlertas();
 olhoAtualizar();
+setTimeout(()=>{ try{ metasComemorarRemotas(); metasAgendar(); }catch(e){} }, 1500);   // 2.29.0: meta batida em outro aparelho enquanto este estava fechado
 aplicarNivel();
 mostrarView(viewInicial());
 migrarSenhaGerente();
