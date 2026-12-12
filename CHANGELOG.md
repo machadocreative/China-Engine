@@ -34,7 +34,7 @@ Expansão para outras lojas (anotado em 02/12/2026):
 - **Manual do usuário em linguagem simples**: guia passo a passo das telas e tarefas do dia a dia (vender, trocar, registrar compra, fechar o caixa). Fica para quando as funções estiverem estáveis, para o manual não ficar desatualizado logo.
 - **Desativar o botão "Copiar texto" do Histórico** (por dia e por movimentação), depois que o gerente estiver acostumado a usar os filtros em vez de copiar e colar o texto para si.
 - **Reduzir e simplificar as janelas (modais)**: na 2.26.0 são 33, algumas com funções parecidas (ex.: Novo produto × aba Dados do Painel do Produto; Registrar entrada × Compra em lote).
-- **Rever Combos e Kits**: o gerente gostou mais do jeito do *combo avulso* (nome, itens e valor total). Pode ser que o cadastro de Combos e Kits em Ajustes da Loja passe a funcionar assim.
+- **Retomar os Kits** (pendência): os Kits por etapas ficam guardados e escondidos, já com o resumo de lucro por faixa e as etapas por categoria (categorias inteiras + produtos específicos − exceções). Voltam quando fizer sentido para a loja.
 
 Próximas etapas do módulo financeiro (iniciado na 0.4.0 com o Faturamento MEI),
 integrando as movimentações de entrada e saída com a gestão financeira da loja:
@@ -43,8 +43,47 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 - Exportação em `.ofx`.
 - Registro do tipo de recebimento na saída (venda em espécie, cartão de crédito, Pix, conta bancária em que foi recebido etc.).
 - Emissão/registro de recibo fiscal.
-- Registro de despesas da loja (aluguel, energia, internet, funcionários, compra de insumos etc.).
-- Apuração de lucro da operação (entender se o negócio dá lucro de fato).
+
+---
+
+## [2.30.0] - 2026-12-12
+
+### Adicionado
+
+- **Finanças** (nova tela, entre Métricas e Ajustes da Loja): o dinheiro da loja num lugar só, com seletor de mês (‹ ›) e o "olho" para esconder os valores.
+  - **Resultado do mês**: Faturamento − Custo das mercadorias vendidas = Lucro bruto − Despesas da loja = **Resultado do mês**. Ao lado, o **Caixa do mês**: Faturamento − Aquisições − Despesas = Sobra de caixa. Faturamento e custo contam igual às Métricas (fiado entra no dia em que o dinheiro entra).
+  - Gráfico dos **últimos 6 meses**: barras de lucro bruto e despesas, com o resultado de cada mês embaixo (verde ou vermelho) e os detalhes ao passar o mouse ou tocar.
+  - **Despesas da loja**:
+    - **Fixas** (aluguel, energia…): descrição e **valor base**; entram sozinhas todo mês. Se a conta do mês vier diferente, **Ajustar este mês** muda só aquele mês (e "Voltar ao valor base" desfaz). Mudar o valor base vale do mês em diante, sem mexer nos meses anteriores. **Encerrar** para de lançar depois do mês escolhido (e dá para voltar a lançar).
+    - **Avulsas**: descrição, valor e data.
+    - Sem categorias por enquanto. As despesas **não entram no Histórico nem no lucro das Métricas**: a conta com elas é o Resultado do mês.
+  - **A receber**: a lista das vendas "A receber", com o botão Receber (só o Gerente dá baixa). O sino continua avisando; o cartão "A receber" das Métricas agora leva para cá.
+  - Vieram de Ajustes da Loja: **Pix recebidos**, **Metas** e **Fornecedores**.
+  - **Gestão do MEI (em breve)**: o antigo "Financeiro (em pausa)" com nome novo, as mesmas informações e um botão "← Finanças" para voltar.
+  - **Quem vê**: Gerente, Administrador e **Só consulta** (só ver: sem botões, metas travadas, sem Pix recebidos e sem Gestão do MEI). O Caixa não vê.
+- **Celular e tablet: menu ☰** no canto de cima, à esquerda, com todas as telas (PDV, Histórico, Estoque, Serviços, Métricas, Finanças, Ajustes da Loja e Sistema), o nível do aparelho, o Modo Faz-de-Conta e a versão. A barra de baixo continua com os 4 atalhos; no canto de cima, à direita, fica só o sino.
+- **Métricas → Evolução no tempo: legenda clicável**: tocar num item mostra ou esconde a linha (Faturamento, Lucro, Aquisições e as metas). O eixo se ajusta às linhas na tela, o quadro do mouse mostra só as visíveis e a escolha fica guardada no aparelho. Pelo menos uma linha fica sempre visível.
+- **Divulgações: arrastar para mudar a ordem**: alça ⠿ em cada produto (mouse e toque). A tela do cliente segue a nova ordem.
+
+### Alterado
+
+- **Combos mais simples**: os **Kits ("Monte seu Kit") saíram da interface**. O código continua guardado e funcionando, escondido, para voltar quando fizer sentido.
+  - O bloco de Ajustes da Loja agora se chama **Combos**. **+ Novo combo** e editar um combo abrem **a mesma janela do combo avulso do PDV**, na ordem: nome → **valor total** → itens com a quantidade de cada um (− e +) → resumo com soma, custo, desconto e **lucro ou prejuízo**. Em Ajustes não tem a caixinha "salvar" (já é para salvar); o botão é "Salvar combo", e "Excluir combo" aparece ao editar.
+  - Combos antigos com desconto em R$ ou % abrem com o valor total (soma − desconto) e passam a ser gravados com esse valor.
+  - Um kit que ainda exista aparece como **"Kit (desativado)"**, só com a opção de excluir, e não aparece na busca do PDV.
+  - Já prontos para quando os Kits voltarem (testados com os Kits ligados): **resumo de lucro por faixa** (desconto e lucro de "de R$ X a R$ Y", com alerta se a combinação de maior custo der prejuízo) e **etapas por categoria** (categorias inteiras + produtos específicos − exceções, com o filtro opcional "só itens até R$ X" e a contagem "Agora: N opções"). No PDV, a etapa do kit ganhou busca pelo nome.
+- **Ajustes da Loja** ficou só com configurações: Categorias, Combos, Promoções, Divulgações, Inventário e Módulo Serviços.
+- **Avisos → Estoque baixo**: os esgotados ficam no topo e, depois, do menor estoque para o maior (1, 2, 3…). Saiu a coluna "mínimo" (o estoque mínimo continua nos dados do produto, como critério para o aviso).
+- **Gráfico de Evolução → quadro do mouse**: saíram as linhas "Meta de faturamento" e "Meta de lucro"; no lugar, um **✓ verde** à esquerda do valor de Faturamento ou de Lucro quando a meta daquele dia (ou mês) foi batida. As linhas pontilhadas das metas continuam no gráfico.
+- **PDV no celular**: o botão de ações da venda virou **⋯** (era ☰), para não confundir com o menu novo.
+- Celular: a engrenagem saiu do topo e as abas "Ajustes da Loja · Sistema" saíram das duas telas (tudo fica no menu ☰). No celular, o logo do cabeçalho passou para o topo do menu.
+- Permissões: os textos de cada nível citam Finanças.
+
+### Corrigido
+
+- **Histórico no celular**: os valores do rodapé (Entradas, Pendências, Saídas, Saldo) saíam do quadro. Agora o nome fica em cima e o valor embaixo, e o ⊕ sobe junto com a altura do rodapé.
+- **Aparelhos conectados no celular**: o texto (ex.: "Leitor de Pix") ficava espremido e passava por baixo dos botões. Agora os botões ficam numa linha própria, embaixo do texto.
+- **PDV em telas de 360px**: o botão da câmera ficava cortado à direita do campo de leitura.
 
 ---
 
@@ -1270,6 +1309,7 @@ Primeira versão estável do China Engine. A numeração passa para a série 1.x
 ### Removido
 
 - O asterisco (*) e a nota "Entrada antiga, atribuída ao fornecedor principal" da aba Fornecedores.
+
 ---
 
 ## [0.8.1] - 2026-11-07

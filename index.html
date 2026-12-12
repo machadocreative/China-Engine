@@ -27,6 +27,10 @@
 <body>
 
 <header>
+  <!-- Celular e tablet (2.30.0): botão ☰ abre o menu lateral com todas as telas -->
+  <button class="hamb so-movel" id="btnMenu" onclick="menuMovelAbrir()" title="Menu" aria-label="Abrir o menu" aria-controls="menuMovel" aria-expanded="false">
+    <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
   <!-- Coloque o arquivo do logo na mesma pasta do index.html -->
   <!-- Logo + título da tela (sem link desde a 2.14.0) -->
   <div class="marca-app">
@@ -36,10 +40,6 @@
     </div>
     <span class="nivel-selo" id="nivelSelo" hidden></span>
   </div>
-  <!-- Ajustes (Configurações): à esquerda do sininho -->
-  <button class="notif btn-ajustes so-movel" id="btnAjustes" onclick="alternarAjustes()" title="Ajustes" aria-label="Ajustes">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 1h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12a7 7 0 0 0 .1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 23h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6A7 7 0 0 0 19 12z"/></svg>
-  </button>
   <!-- Sininho: abre a tela de pontos de atenção (estoque baixo e pagamentos pendentes) -->
   <button class="notif" id="notif" onclick="alternarAlertas()" title="Pontos de atenção">
     <svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
@@ -68,7 +68,7 @@
   <!-- Layout "caixa de supermercado" (2.4.0):
        PC com venda aberta: faixa do produto lido em cima; embaixo, campo de leitura + lista (esquerda) e totais + botões (direita).
        Caixa livre: visor grande, campo de leitura e "Iniciar venda".
-       Celular/tablet: visor → itens → totais → campo de leitura; ações no menu ☰. -->
+       Celular/tablet: visor → itens → totais → campo de leitura; ações no menu ⋯. -->
   <div class="pdv">
     <!-- Visor: produto lido em destaque (foto, nome, preço, promoção) -->
     <div class="pdv-visor" id="pdvVisor"></div>
@@ -271,8 +271,9 @@
   <div id="dsConteudo"></div>
 </section>
 
-<!-- ===================== TELA: FINANCEIRO (Faturamento MEI) ===================== -->
+<!-- ===================== TELA: GESTÃO DO MEI (antigo Financeiro; aberta por Finanças desde a 2.30.0) ===================== -->
 <section class="view" id="viewFinanceiro" hidden>
+  <button class="btn btn-claro btn-mini fin-voltar" onclick="mostrarView('financas')">← Finanças</button>
   <div class="fin-topo">
     <div>
       <div class="fin-eyebrow">Faturamento MEI</div>
@@ -315,39 +316,61 @@
   <p class="dica" style="margin-top:12px">Importe os XMLs de NF-e / NFC-e e também os XMLs de evento de cancelamento: a nota cancelada sai do total automaticamente.</p>
 </section>
 
-<!-- ===================== TELA: AJUSTES DA LOJA (2.16.0) ===================== -->
-<section class="view" id="viewLoja" hidden>
-  <div class="cfg-abas so-movel so-gerente" role="tablist" aria-label="Configurações">
-    <button class="ativo" role="tab" aria-selected="true">Ajustes da Loja</button>
-    <button role="tab" aria-selected="false" onclick="mostrarView('config')">Sistema</button>
+<!-- ===================== TELA: FINANÇAS (2.30.0) — o dinheiro da loja ===================== -->
+<section class="view" id="viewFinancas" hidden>
+  <div class="hx-periodo fz-periodo">
+    <button class="hx-seta" onclick="fzMesPasso(-1)" title="Mês anterior" aria-label="Mês anterior">‹</button>
+    <div class="hx-periodo-sel"><span class="hx-periodo-rotulo" id="fzMesRotulo">Este mês</span></div>
+    <button class="hx-seta" onclick="fzMesPasso(1)" title="Próximo mês" aria-label="Próximo mês">›</button>
+    <button class="hx-olho" data-tela="financas" onclick="olhoAlternar('financas')" title="Esconder os valores" aria-label="Esconder ou mostrar os valores em reais" aria-pressed="false">
+      <svg class="olho-aberto" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      <svg class="olho-fechado" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.9 9.9 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+    </button>
   </div>
+  <div class="cfg-bloco" id="fzResultado"></div>
+  <div class="cfg-bloco" id="fzDespesas"></div>
+  <div class="cfg-bloco" id="fzReceber"></div>
   <div class="cfg-bloco so-gerente" id="cfgPixBloco">
     <div class="cfg-cab"><h3>Pix recebidos <span class="pix-novos" id="cfgPixNovos"></span></h3>
       <small>Pix lidos pelo leitor no celular do banco (últimos 7 dias). O que já tem venda no Pix com o mesmo valor é conferido sozinho. Para os outros: “Inserir venda” abre o PDV com o Pix, ou “Dispensar”.</small></div>
     <div id="cfgPix"><div class="pm-vazia">Carregando…</div></div>
     <div class="cfg-acoes" style="margin-top:12px"><button class="btn btn-claro" onclick="pixCarregar()">Atualizar</button></div>
   </div>
+  <div class="cfg-bloco" id="cfgMetasBloco">
+    <div class="cfg-cab"><h3>Metas</h3>
+      <small>Metas de faturamento e de lucro para o dia, a semana (domingo a sábado) e o mês. Deixe em branco o que não quiser acompanhar (só Gerente e Administrador mudam as metas). Quando uma meta é batida, o aparelho comemora e os outros aparelhos conectados recebem um aviso. As metas também aparecem no gráfico "Evolução no tempo" das Métricas.</small></div>
+    <div class="mt-tabela" id="cfgMetas"></div>
+  </div>
+  <div class="cfg-bloco" id="cfgFornBloco">
+    <div class="cfg-cab"><h3>Fornecedores</h3>
+      <small>Quanto foi comprado de cada fornecedor e quanto de lucro as vendas desses produtos já trouxeram. O lucro segue o lote: cada unidade vendida conta para o fornecedor da compra de onde ela saiu (as mais antigas saem primeiro). Toque num fornecedor para ver os detalhes.</small></div>
+    <ul class="pm-lista fn-lista" id="cfgFornecedores"></ul>
+  </div>
+  <div class="cfg-bloco so-gerente" id="fzMeiBloco">
+    <div class="cfg-cab"><h3>Gestão do MEI (em breve)</h3>
+      <small>Controle do faturamento MEI: notas fiscais e teto do ano. Ainda não está em uso; os dados continuam salvos e entram no backup.</small></div>
+    <div class="cfg-acoes"><button class="btn btn-claro" onclick="mostrarView('financeiro')">Abrir a Gestão do MEI →</button></div>
+  </div>
+</section>
+
+<!-- ===================== TELA: AJUSTES DA LOJA (2.16.0) ===================== -->
+<section class="view" id="viewLoja" hidden>
   <div class="cfg-bloco so-gerente">
     <div class="cfg-cab"><h3>Categorias de produtos</h3>
       <small>Crie, renomeie ou remova as categorias dos produtos. <span id="cfgCatTotal"></span></small></div>
     <div class="cfg-acoes"><button class="btn btn-escuro" onclick="abrirCategorias()">Gerenciar categorias</button></div>
   </div>
   <div class="cfg-bloco">
-    <div class="cfg-cab"><h3>Combos e Kits</h3>
-      <small>Produtos e serviços vendidos juntos. <b>Produtos predefinidos</b>: itens fixos, com desconto sobre a soma. <b>Monte seu Kit</b>: o cliente escolhe 1 item de cada etapa, por um preço único. No PDV, digite o nome do combo ou do kit.</small></div>
+    <div class="cfg-cab"><h3>Combos</h3>
+      <small>Produtos e serviços vendidos juntos por um valor total. No fim da janela aparecem a soma dos itens, o desconto e o lucro (ou prejuízo). No PDV, digite o nome do combo. O Gerente também monta combos avulsos na hora da venda e pode salvá-los aqui.</small></div>
     <ul class="pm-lista" id="cfgCombos"></ul>
-    <div class="cfg-acoes"><button class="btn btn-escuro" onclick="abrirCombo()">+ Novo combo ou kit</button></div>
+    <div class="cfg-acoes"><button class="btn btn-escuro" onclick="novoCombo()">+ Novo combo</button></div>
   </div>
   <div class="cfg-bloco so-gerente">
     <div class="cfg-cab"><h3>Promoções</h3>
       <small>Desconto automático no PDV, na loja toda ou em categorias, dentro do período escolhido. Se duas promoções valem para o mesmo produto, vale a de maior desconto. Ligar uma promoção pede senha.</small></div>
     <ul class="pm-lista" id="cfgPromoLista"></ul>
     <div class="cfg-acoes"><button class="btn btn-escuro" onclick="abrirPromocao()">+ Nova promoção</button></div>
-  </div>
-  <div class="cfg-bloco so-gerente" id="cfgMetasBloco">
-    <div class="cfg-cab"><h3>Metas</h3>
-      <small>Metas de faturamento e de lucro para o dia, a semana (domingo a sábado) e o mês. Deixe em branco o que não quiser acompanhar. Quando uma meta é batida, o aparelho comemora e os outros aparelhos conectados recebem um aviso. As metas também aparecem no gráfico "Evolução no tempo" das Métricas.</small></div>
-    <div class="mt-tabela" id="cfgMetas"></div>
   </div>
   <div class="cfg-bloco so-gerente" id="cfgDivBloco">
     <div class="cfg-cab"><h3>Divulgações na tela do cliente</h3>
@@ -371,11 +394,6 @@
     </div>
   </div>
   <div class="cfg-bloco so-gerente">
-    <div class="cfg-cab"><h3>Fornecedores</h3>
-      <small>Quanto foi comprado de cada fornecedor e quanto de lucro as vendas desses produtos já trouxeram. O lucro segue o lote: cada unidade vendida conta para o fornecedor da compra de onde ela saiu (as mais antigas saem primeiro). Toque num fornecedor para ver os detalhes.</small></div>
-    <ul class="pm-lista fn-lista" id="cfgFornecedores"></ul>
-  </div>
-  <div class="cfg-bloco so-gerente">
     <div class="cfg-cab"><h3>Inventário</h3>
       <small>Lista rápida de tudo o que já está na loja no dia em que o app começa a ser usado: produto, quantidade e preço de venda. Depois, o Estoque sugere cadastrar cada item como produto (o custo é informado nesse cadastro). Ao terminar, feche o inventário.</small></div>
     <div class="sy-status" id="cfgInventarioResumo"></div>
@@ -386,19 +404,10 @@
       <small>Para lojas que também cobram serviços (xerox, impressão, fichas, reparos…). Ligado, aparece o módulo Serviços (no celular, como aba dentro do Estoque) e os serviços podem ser vendidos no PDV junto com os produtos.</small></div>
     <label class="sbx-chave"><input type="checkbox" id="cfgServicosAtivo" onchange="servicosAtivar(this.checked)"><i></i><span id="cfgServicosRotulo">Ligado</span></label>
   </div>
-  <div class="cfg-bloco so-gerente">
-    <div class="cfg-cab"><h3>Financeiro (em pausa)</h3>
-      <small>O módulo de faturamento MEI saiu da navegação principal enquanto não está em uso. Os dados continuam salvos e entram no backup.</small></div>
-    <div class="cfg-acoes"><button class="btn btn-claro" onclick="mostrarView('financeiro')">Abrir o Financeiro →</button></div>
-  </div>
 </section>
 
 <!-- ===================== TELA: SISTEMA (antes "Configurações") ===================== -->
 <section class="view" id="viewConfig" hidden>
-  <div class="cfg-abas so-movel so-gerente" role="tablist" aria-label="Configurações">
-    <button role="tab" aria-selected="false" onclick="mostrarView('loja')">Ajustes da Loja</button>
-    <button class="ativo" role="tab" aria-selected="true">Sistema</button>
-  </div>
   <div class="cfg-bloco so-gerente">
     <div class="cfg-cab"><h3>Modo Faz-de-Conta</h3>
       <small>Para testar vendas, entradas e saídas sem medo (modo sandbox). Com ele ligado, nada é salvo, sincronizado ou notificado; ao desligar, os dados voltam a ser exatamente os de antes.</small></div>
@@ -406,7 +415,7 @@
   </div>
   <div class="cfg-bloco">
     <div class="cfg-cab"><h3>Nível de acesso deste aparelho</h3>
-      <small>Gerente e Administrador têm acesso total (só o Gerente decide sobre os aparelhos Gerente). No modo Caixa, o funcionário usa o PDV sem ver custos nem lucro. Só consulta mostra as Métricas e o Histórico, sem alterar nada.</small></div>
+      <small>Gerente e Administrador têm acesso total (só o Gerente decide sobre os aparelhos Gerente). No modo Caixa, o funcionário usa o PDV sem ver custos nem lucro. Só consulta mostra as Métricas, as Finanças e o Histórico, sem alterar nada.</small></div>
     <div id="cfgNivel"></div>
   </div>
   <div class="cfg-bloco">
@@ -697,8 +706,8 @@
       <div id="cbEscolha">
         <p class="cb-pergunta">Que tipo de combo vai ser criado?</p>
         <div class="cb-tipos">
-          <button type="button" class="cb-tipo" onclick="comboEscolherTipo('fixo')"><b>Produtos predefinidos</b>
-            <span>Os itens são sempre os mesmos. O app mostra a soma e você aplica um desconto. Ex.: Kit Carregador = cabo + fonte.</span></button>
+          <button type="button" class="cb-tipo" onclick="comboEscolherTipo('fixo')"><b>Combo</b>
+            <span>Os itens são sempre os mesmos, por um valor total. Ex.: Kit Carregador = cabo + fonte.</span></button>
           <button type="button" class="cb-tipo" onclick="comboEscolherTipo('kit')"><b>Monte seu Kit</b>
             <span>O cliente escolhe 1 item de cada etapa e paga um preço único. Ex.: 1 cabo + 1 fonte, à escolha.</span></button>
         </div>
@@ -710,23 +719,6 @@
           <label>Nome</label>
           <input type="text" id="cbNome" maxlength="60" placeholder="Ex: Kit Carregador">
           <div class="dica">É por este nome que ele aparece na busca do PDV.</div>
-        </div>
-        <div id="cbFixo">
-          <label class="pdv-fin-rot">Itens do combo</label>
-          <div class="campo-busca cb-busca">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" enterkeyhint="search" id="cbBusca" placeholder="Buscar produto ou serviço para incluir" autocomplete="off" oninput="comboBuscar()" onblur="setTimeout(()=>{document.getElementById('cbSugestoes').innerHTML=''},150)"><button type="button" class="busca-x" aria-label="Limpar busca" title="Limpar">×</button>
-            <div class="cb-sugestoes" id="cbSugestoes"></div>
-          </div>
-          <ul class="cb-itens" id="cbItens"></ul>
-          <label class="pdv-fin-rot">Desconto do combo</label>
-          <div class="cb-desc">
-            <div class="pdv-alterna" role="group" aria-label="Tipo de desconto">
-              <button type="button" id="cbDescValor" onclick="comboDescTipo('valor')">R$</button>
-              <button type="button" id="cbDescPct" onclick="comboDescTipo('pct')">%</button>
-            </div>
-            <input type="number" id="cbDesc" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="comboPrevia()" aria-label="Desconto do combo">
-          </div>
-          <div class="pdv-previa" id="cbPrevia"></div>
         </div>
         <div id="cbKit">
           <label class="pdv-fin-rot">Etapas do kit</label>
@@ -747,20 +739,18 @@
   </div>
 </div>
 
-<!-- ===== Modal: montar combo do gerente no PDV (2.23.0) — não fica salvo em Ajustes da Loja ===== -->
+<!-- ===== Modal: combo (2.23.0 no PDV; desde a 2.30.0 também cria e edita os combos salvos em Ajustes da Loja) ===== -->
 <div class="overlay" id="modalMontarCombo">
   <div class="modal modal-rola" style="max-width:620px">
     <div class="modal-cabecalho">
-      <h2>Montar combo avulso</h2>
+      <h2 id="mcTituloModal">Montar combo avulso</h2>
       <button class="fechar" onclick="fecharModal('modalMontarCombo')">&times;</button>
     </div>
     <div class="modal-corpo">
-      <p class="dica" style="margin:0 0 14px">Combo só desta venda, com o valor que o gerente decidir. O cliente vê o nome e o valor total, sem o preço de cada item. Para vender de novo depois, marque "salvar" no fim.</p>
-      <div class="linha-campos">
-        <div class="campo"><label>Nome do combo</label><input type="text" id="mcTitulo" maxlength="60" placeholder="Ex: Kit Playstation completo"></div>
-        <div class="campo" style="flex:.6"><label>Valor total (R$)</label><input type="number" id="mcValor" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="montarComboResumo()"></div>
-      </div>
-      <label class="pdv-fin-rot">Itens do combo</label>
+      <p class="dica" style="margin:0 0 14px" id="mcDica">Combo só desta venda, com o valor que o gerente decidir. O cliente vê o nome e o valor total, sem o preço de cada item. Para vender de novo depois, marque "salvar" no fim.</p>
+      <div class="campo"><label for="mcTitulo">Nome do combo</label><input type="text" id="mcTitulo" maxlength="60" placeholder="Ex: Kit Playstation completo"></div>
+      <div class="campo mc-valor-campo"><label for="mcValor">Valor total do combo (R$)</label><input type="number" id="mcValor" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="montarComboResumo()"></div>
+      <label class="pdv-fin-rot">Itens do combo <small class="mc-rot-qtd">use − e + para a quantidade de cada item</small></label>
       <div class="campo-busca cb-busca">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" enterkeyhint="search" id="mcBusca" placeholder="Buscar produto ou serviço para incluir" autocomplete="off" oninput="montarComboBuscar()" onfocus="montarComboBuscar()" onblur="setTimeout(()=>{document.getElementById('mcSugestoes').innerHTML=''},150)"><button type="button" class="busca-x" aria-label="Limpar busca" title="Limpar">×</button>
         <div class="cb-sugestoes" id="mcSugestoes"></div>
@@ -771,10 +761,11 @@
       </div>
       <ul class="cb-itens mc-itens" id="mcItens"></ul>
       <div class="mc-resumo" id="mcResumo"></div>
-      <label class="pi-check mc-salvar"><input type="checkbox" id="mcSalvar"> Deseja salvar esse combo nos Ajustes da Loja?</label>
+      <label class="pi-check mc-salvar" id="mcSalvarRot"><input type="checkbox" id="mcSalvar"> Deseja salvar esse combo nos Ajustes da Loja?</label>
       <div class="rodape-modal">
+        <button class="btn btn-claro" id="mcExcluir" style="margin-right:auto;color:var(--vermelho)" onclick="comboSalvoExcluir()" hidden>Excluir combo</button>
         <button class="btn btn-claro" onclick="fecharModal('modalMontarCombo')">Cancelar</button>
-        <button class="btn btn-amarelo" onclick="montarComboConfirmar()">Colocar na venda</button>
+        <button class="btn btn-amarelo" id="mcConfirmar" onclick="montarComboConfirmar()">Colocar na venda</button>
       </div>
     </div>
   </div>
@@ -1327,6 +1318,17 @@
   </div>
 </div>
 
+<!-- ===== Modal: despesa da loja (Finanças, 2.30.0) — avulsa, fixa ou ajuste do mês ===== -->
+<div class="overlay" id="modalDespesa">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-cabecalho">
+      <h2 id="despTitulo">Despesa</h2>
+      <button class="fechar" onclick="fecharModal('modalDespesa')">&times;</button>
+    </div>
+    <div class="modal-corpo" id="despCorpo"></div>
+  </div>
+</div>
+
 <!-- ===== Modal: aviso (mensagem informativa) ===== -->
 <div class="overlay" id="modalAviso">
   <div class="modal" style="max-width:440px">
@@ -1394,12 +1396,24 @@
   <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
 </button>
 
-<!-- ===== Menu de ações do PDV (☰) — só no celular e no tablet; no PC os botões ficam na tela ===== -->
+<!-- ===== Menu de ações do PDV (⋯; era ☰ até a 2.29) — só no celular e no tablet; no PC os botões ficam na tela ===== -->
 <div class="fab-menu" id="pdvMenu"></div>
 <button class="fab fab-hamb" id="pdvFab" onclick="alternarPdvMenu()" title="Ações da venda" aria-label="Ações da venda">
-  <svg class="ic-abrir" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  <svg class="ic-abrir ic-pontos" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
   <svg class="ic-fechar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
 </button>
+
+<!-- ===== Menu lateral do celular e do tablet (☰ no topo, 2.30.0) ===== -->
+<div class="mm-fundo" id="menuMovelFundo" onclick="menuMovelFechar()"></div>
+<aside class="menu-movel" id="menuMovel" aria-label="Menu" aria-hidden="true">
+  <div class="mm-topo">
+    <img src="imagens/Chinatown_Imports_Logo.png" alt="" onerror="this.style.display='none'">
+    <span><b>China Engine</b><small>Chinatown Imports</small></span>
+    <button class="mm-fechar" onclick="menuMovelFechar()" title="Fechar o menu" aria-label="Fechar o menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="mm-itens" id="mmItens"></div>
+  <div class="mm-pe" id="mmPe"></div>
+</aside>
 
 <!-- ===== Navegação inferior ===== -->
 <!-- Navegação: barra inferior no celular; menu lateral à esquerda no PC -->
@@ -1431,6 +1445,10 @@
   <button class="nav-item" data-nav="desempenho" onclick="mostrarView('desempenho')" title="Métricas das vendas">
     <svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
     <span>Métricas</span>
+  </button>
+  <button class="nav-item so-pc" data-nav="financas" onclick="mostrarView('financas')" title="Finanças: o dinheiro da loja">
+    <svg viewBox="0 0 24 24"><path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2"/><path d="M3 6v13a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-3"/></svg>
+    <span>Finanças</span>
   </button>
   <button class="nav-item so-pc" data-nav="loja" onclick="mostrarView('loja')" title="Ajustes da Loja">
     <svg viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v8h14v-8"/><path d="M10 21v-5h4v5"/></svg>
