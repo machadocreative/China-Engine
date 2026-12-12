@@ -32,7 +32,6 @@ Expansão para outras lojas (anotado em 02/12/2026):
 - **Venda só pelo PDV?** Decidir se o motivo "Venda" continua em Registrar saída (Estoque) ou se, como o fiado, a venda passa a ser feita só pelo PDV.
 - **Movimentação avulsa pelo PDV**: talvez o botão "Nova movimentação avulsa" do Histórico deixe de existir e tudo (produto avulso e serviço) passe a ser feito no PDV.
 - **Manual do usuário em linguagem simples**: guia passo a passo das telas e tarefas do dia a dia (vender, trocar, registrar compra, fechar o caixa). Fica para quando as funções estiverem estáveis, para o manual não ficar desatualizado logo.
-- **Descanso de tela com propagandas na tela do cliente**: quando o caixa está livre, a tela do cliente passa a mostrar produtos e promoções, um de cada vez, como estão em Dados do Produto (nome, preço, foto e o desconto da promoção, se houver). Um módulo para escolher e controlar o que aparece.
 - **Desativar o botão "Copiar texto" do Histórico** (por dia e por movimentação), depois que o gerente estiver acostumado a usar os filtros em vez de copiar e colar o texto para si.
 - **Reduzir e simplificar as janelas (modais)**: na 2.26.0 são 33, algumas com funções parecidas (ex.: Novo produto × aba Dados do Painel do Produto; Registrar entrada × Compra em lote).
 - **Rever Combos e Kits**: o gerente gostou mais do jeito do *combo avulso* (nome, itens e valor total). Pode ser que o cadastro de Combos e Kits em Ajustes da Loja passe a funcionar assim.
@@ -46,6 +45,25 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 - Emissão/registro de recibo fiscal.
 - Registro de despesas da loja (aluguel, energia, internet, funcionários, compra de insumos etc.).
 - Apuração de lucro da operação (entender se o negócio dá lucro de fato).
+
+---
+
+## [2.28.0] - 2026-12-11
+
+### Adicionado
+
+- **Divulgações na tela do cliente** (o "descanso de tela"): com o caixa livre há um tempo, a tela do cliente passa a mostrar produtos, **um de cada vez, em tela cheia**, como estão em Dados do Produto: foto grande, marca, nome e preço. Produto em promoção aparece com o preço riscado, o preço novo em vermelho e o selo da promoção.
+  - Some na hora em que uma venda começa, quando o cliente toca na tela ou abre a consulta de preço, e volta depois de outro tempo com o caixa livre.
+  - Novo bloco **Divulgações na tela do cliente** em Ajustes da Loja (Gerente e Administrador):
+    - ligar/desligar;
+    - **Começa com o caixa livre há**: 30 segundos, 1, 2 ou 5 minutos (padrão: 1 minuto);
+    - **Cada produto fica na tela**: 5, 8, 12 ou 20 segundos (padrão: 8);
+    - **lista de produtos** escolhida pela busca, que passa na ordem em que foi montada;
+    - **Incluir sozinhos os produtos em promoção** (enquanto a promoção valer), depois dos da lista;
+    - resumo de quantos produtos estão passando agora e botão **Mostrar agora na tela do cliente**, para conferir.
+  - Produtos **sem foto, sem preço, esgotados ou arquivados** ficam de fora (a lista avisa o motivo). Máximo de 60 produtos por vez.
+  - Se a foto não carregar (sem internet), aparece o logo da loja no lugar.
+  - A escolha vale para todos os aparelhos (vai junto na sincronização).
 
 ---
 

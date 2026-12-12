@@ -1,7 +1,7 @@
 /* =========================================================
    CONFIGURAÇÃO
    ========================================================= */
-const VERSAO = '2.27.0';
+const VERSAO = '2.28.0';
 const CHAVE = 'chinatown_estoque_v1';
 
 /* Senha do gerente para alterar preço (na saída e na edição do produto).
@@ -4445,7 +4445,7 @@ function renderViewAtual(){
    ========================================================= */
 function renderConfig(){
   nivelRenderConfig(); senhaRenderAviso();
-  syncRenderConfig(); pushRenderConfig(); sandboxTela(); renderPromocoes(); servicosTela(); inventarioResumo(); dispositivosRender(); renderCombos(); renderFornecedores(); leitorRenderConfig();
+  syncRenderConfig(); pushRenderConfig(); sandboxTela(); renderPromocoes(); renderDivulgacoes(); servicosTela(); inventarioResumo(); dispositivosRender(); renderCombos(); renderFornecedores(); leitorRenderConfig();
   if(viewAtual==='loja' && acessoTotal()) pixCarregar();   // 2.26.0: Pix recebidos é o primeiro bloco de Ajustes da Loja
   catEditando = null; renderCategorias();
   const u = estado.config && estado.config.ultimoBackup;
@@ -8112,6 +8112,97 @@ async function abrirTelaCliente(){
   if(!janelaCliente){ toast('O navegador bloqueou a janela. Permita pop-ups para este site e tente de novo.'); return; }
   setTimeout(()=>{ telaClienteEnviar(); renderPdv(); }, 800);
 }
+/* =========================================================
+   DIVULGAÇÕES NA TELA DO CLIENTE (2.28.0) — "descanso de tela"
+   Com o caixa livre há X tempo, a tela do cliente mostra, um de cada vez, os produtos escolhidos em
+   Ajustes da Loja (+ os que estão em promoção, se a opção estiver ligada): foto, nome, preço e promoção,
+   como estão em Dados do Produto. Some quando uma venda começa. Sem foto ou esgotado: fica de fora.
+   estado.config.divulgacoes = { ativo, espera (s), tempo (s), promocoes, produtos:[ids] }
+   ========================================================= */
+const DIV_PADRAO = { ativo:false, espera:60, tempo:8, promocoes:true, produtos:[] };
+function divConfig(){
+  const c = (estado.config && estado.config.divulgacoes) || {};
+  return { ...DIV_PADRAO, ...c, produtos:Array.isArray(c.produtos) ? c.produtos : [] };
+}
+function divGravar(mud){
+  estado.config = estado.config || {};
+  estado.config.divulgacoes = { ...divConfig(), ...mud };
+  salvar(); renderDivulgacoes(); telaClienteEnviar();
+}
+function divAtivar(ligar){
+  divGravar({ ativo:!!ligar });
+  registrarLog('cadastro', ligar ? 'Divulgações ligadas' : 'Divulgações desligadas', 'Tela do cliente');
+}
+function divSalvarCampo(campo, valor){ divGravar({ [campo]:valor }); }
+/* Por que um produto não entra agora (vazio = entra) */
+function divMotivoFora(p){
+  if(!p || p.arquivado) return 'arquivado';
+  if(!p.foto) return 'sem foto';
+  if(!(p.preco>0)) return 'sem preço';
+  if(estoqueDe(p)<=0) return 'esgotado';
+  return '';
+}
+/* Produtos que passam agora: primeiro os da lista (na ordem), depois os em promoção (se ligado). Máximo de 60. */
+function divulgacoesItens(){
+  const c = divConfig(), ids = [], vistos = new Set();
+  c.produtos.forEach(id=>{ const p = prod(id); if(p && !divMotivoFora(p) && !vistos.has(id)){ vistos.add(id); ids.push(id); } });
+  const daLista = ids.length;
+  if(c.promocoes) estado.produtos.forEach(p=>{ if(!vistos.has(p.id) && !divMotivoFora(p) && promoDoProduto(p)){ vistos.add(p.id); ids.push(p.id); } });
+  return { ids:ids.slice(0,60), daLista, promos:ids.length - daLista };
+}
+function renderDivulgacoes(){
+  const bloco = document.getElementById('cfgDivBloco'); if(!bloco) return;
+  const c = divConfig();
+  document.getElementById('cfgDivAtivo').checked = c.ativo;
+  document.getElementById('cfgDivRotulo').textContent = c.ativo ? 'Ligado' : 'Desligado';
+  document.getElementById('cfgDivConfig').classList.toggle('desligado', !c.ativo);
+  document.getElementById('cfgDivEspera').value = String(c.espera);
+  document.getElementById('cfgDivTempo').value = String(c.tempo);
+  document.getElementById('cfgDivPromos').checked = c.promocoes;
+  const lista = c.produtos.map(prod).filter(Boolean);
+  document.getElementById('cfgDivLista').innerHTML = lista.length ? lista.map(p=>{ const fora = divMotivoFora(p), pr = promoDoProduto(p); return `
+    <li class="pm-item div-item${fora?' fora':''}">
+      ${miniFoto(p.foto)}
+      <div class="pm-info"><b>${escapar(p.nome)}</b><small>${p.marca?escapar(p.marca)+' · ':''}${pr ? `<s>${fmtBRL(p.preco)}</s> ${fmtBRL(cent(p.preco-pr.descUnit))}` : fmtBRL(p.preco||null)}${fora ? ` · <span class="div-fora">não aparece agora: ${fora}</span>` : ''}</small></div>
+      <button type="button" class="pdv-ico pdv-x" onclick="divTirar('${p.id}')" title="Tirar da divulgação" aria-label="Tirar ${escapar(p.nome)} da divulgação">×</button>
+    </li>`; }).join('') : '<li class="pm-vazia">Nenhum produto escolhido. Use a busca acima para acrescentar.</li>';
+  const it = divulgacoesItens(), n = it.ids.length;
+  document.getElementById('cfgDivResumo').innerHTML = !c.ativo ? 'Desligado: a tela do cliente mostra só a boas-vindas e o Instagram.'
+    : n ? `Agora passam <b>${n} produto${n===1?'':'s'}</b>${it.promos ? ` (${it.daLista} da lista + ${it.promos} em promoção)` : ''}, ${c.tempo} segundos cada, depois de ${c.espera<60 ? c.espera+' segundos' : (c.espera/60)+' minuto'+(c.espera>60?'s':'')} com o caixa livre.`
+    : 'Nenhum produto para mostrar agora (precisa ter foto, preço e estoque).';
+}
+function divBuscar(){
+  const q = val('cfgDivBusca').toLowerCase().trim(), el = document.getElementById('cfgDivSugestoes');
+  if(!q){ el.innerHTML = ''; return; }
+  const ja = new Set(divConfig().produtos);
+  const lista = estado.produtos.filter(p=>!p.arquivado && !ja.has(p.id) && `${p.nome} ${p.marca||''} ${p.codigo||''} ${p.codigoBarras||''}`.toLowerCase().includes(q)).slice(0,8);
+  el.innerHTML = lista.map(p=>{ const fora = divMotivoFora(p); return `
+    <div class="av-sug" onmousedown="event.preventDefault();divIncluir('${p.id}')"><span>${escapar(p.nome)}<small>${escapar(p.marca||'')}${fora ? ` · ${fora}` : ''}</small></span><b>${fmtBRL(p.preco||null)}</b></div>`; }).join('')
+    || '<div class="av-sug vazio"><span>Nada encontrado.</span></div>';
+}
+function divIncluir(id){
+  const c = divConfig(); if(c.produtos.includes(id)) return;
+  divGravar({ produtos:[...c.produtos, id] });
+  document.getElementById('cfgDivBusca').value = ''; document.getElementById('cfgDivSugestoes').innerHTML = '';
+  const p = prod(id), fora = divMotivoFora(p);
+  if(fora) toast(`“${p.nome}” entrou na lista, mas não aparece agora (${fora}).`);
+}
+function divTirar(id){ divGravar({ produtos:divConfig().produtos.filter(x=>x!==id) }); }
+/* Para o cliente: só o que ele pode ver (nome, marca, foto, preço, promoção) */
+function divulgacaoParaCliente(){
+  const c = divConfig(); if(!c.ativo) return null;
+  const itens = divulgacoesItens().ids.map(id=>produtoParaCliente(prod(id)));
+  return itens.length ? { espera:c.espera, tempo:c.tempo, itens } : null;
+}
+function divMostrarAgora(){
+  const c = divConfig();
+  if(!c.ativo){ toast('Ligue as Divulgações primeiro.'); return; }
+  if(!divulgacoesItens().ids.length){ toast('Nenhum produto para mostrar agora.'); return; }
+  if(!telaClienteAberta()){ toast('Abra a tela do cliente pelo PDV primeiro.'); return; }
+  telaClienteEnviar();
+  try{ canalCliente.postMessage({ tipo:'divulgarAgora' }); }catch(e){}
+  toast('Divulgações começando na tela do cliente (se o caixa estiver livre).');
+}
 /* Só o que o cliente pode ver de um produto: nada de custo nem estoque */
 function produtoParaCliente(p){
   const pr = promoDoProduto(p);
@@ -8178,7 +8269,8 @@ function telaClienteDados(){
     // 2.24.0: troca — itens devolvidos (crédito) e o que falta pagar ou o troco
     devolucao: pdv.ativa && r.dev.length ? { emDevolucao: pdv.fase==='devolucao', itens:r.dev.map(x=>({ nome:x.p.nome, qtd:x.d.qtd, unit:x.unit, total:x.total })),
       credito:r.credito, aPagar:r.aPagar, troco:r.troco } : null,
-    promocoes: promosVigentes().map(pr=>({ titulo:pr.titulo, frase:frasePromo(pr) }))
+    promocoes: promosVigentes().map(pr=>({ titulo:pr.titulo, frase:frasePromo(pr) })),
+    divulgacao: !pdv.ativa && v.tipo==='livre' ? divulgacaoParaCliente() : null   // 2.28.0: descanso de tela (só com o caixa livre)
   };
 }
 function telaClienteEnviar(){ if(canalCliente) try{ canalCliente.postMessage(telaClienteDados()); }catch(e){} }

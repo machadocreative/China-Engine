@@ -344,6 +344,27 @@
     <ul class="pm-lista" id="cfgPromoLista"></ul>
     <div class="cfg-acoes"><button class="btn btn-escuro" onclick="abrirPromocao()">+ Nova promoção</button></div>
   </div>
+  <div class="cfg-bloco so-gerente" id="cfgDivBloco">
+    <div class="cfg-cab"><h3>Divulgações na tela do cliente</h3>
+      <small>Com o caixa livre, a tela do cliente passa a mostrar os produtos escolhidos aqui, um de cada vez, com foto, nome e preço (e a promoção, se houver). Some na hora em que uma venda começa. Produtos sem foto ou esgotados ficam de fora.</small></div>
+    <label class="sbx-chave"><input type="checkbox" id="cfgDivAtivo" onchange="divAtivar(this.checked)"><i></i><span id="cfgDivRotulo">Desligado</span></label>
+    <div class="div-config" id="cfgDivConfig">
+      <div class="linha-campos">
+        <div class="campo"><label>Começa com o caixa livre há</label>
+          <select id="cfgDivEspera" onchange="divSalvarCampo('espera', +this.value)"><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="120">2 minutos</option><option value="300">5 minutos</option></select></div>
+        <div class="campo"><label>Cada produto fica na tela</label>
+          <select id="cfgDivTempo" onchange="divSalvarCampo('tempo', +this.value)"><option value="5">5 segundos</option><option value="8">8 segundos</option><option value="12">12 segundos</option><option value="20">20 segundos</option></select></div>
+      </div>
+      <label class="cfg-check"><input type="checkbox" id="cfgDivPromos" onchange="divSalvarCampo('promocoes', this.checked)"> Incluir sozinhos os produtos em promoção (enquanto a promoção valer)</label>
+      <div class="campo-busca cb-busca div-busca">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" enterkeyhint="search" id="cfgDivBusca" placeholder="+ Acrescentar produto à divulgação" autocomplete="off" oninput="divBuscar()" onblur="setTimeout(()=>{document.getElementById('cfgDivSugestoes').innerHTML=''},150)"><button type="button" class="busca-x" aria-label="Limpar busca" title="Limpar">×</button>
+        <div class="cb-sugestoes" id="cfgDivSugestoes"></div>
+      </div>
+      <ul class="pm-lista div-lista" id="cfgDivLista"></ul>
+      <div class="sy-status" id="cfgDivResumo"></div>
+      <div class="cfg-acoes"><button class="btn btn-claro" onclick="divMostrarAgora()">Mostrar agora na tela do cliente</button></div>
+    </div>
+  </div>
   <div class="cfg-bloco so-gerente">
     <div class="cfg-cab"><h3>Fornecedores</h3>
       <small>Quanto foi comprado de cada fornecedor e quanto de lucro as vendas desses produtos já trouxeram. O lucro segue o lote: cada unidade vendida conta para o fornecedor da compra de onde ela saiu (as mais antigas saem primeiro). Toque num fornecedor para ver os detalhes.</small></div>

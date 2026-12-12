@@ -169,6 +169,28 @@ main{flex:1;min-height:0;display:flex;padding:3vh 3vw;gap:2.4vw}
 .cl-fim .cl-insta .qr{max-width:clamp(200px,34vh,400px)}
 .cl-fim .cl-insta-cta{font-size:clamp(24px,2.2vw,44px)}
 
+/* ----- 2.28.0: Divulgações (descanso de tela): um produto por vez, tela cheia ----- */
+.cl-div{flex:1;display:flex;flex-direction:column;gap:2vh;min-width:0;min-height:0;cursor:pointer}
+.cl-div-card{flex:1;min-height:0;display:flex;align-items:center;gap:4vw;padding:4vh 4vw;animation:cl-div-entra .7s ease-out both}
+.cl-div-foto{flex:0 0 auto;height:100%;max-height:62vh;aspect-ratio:1;border-radius:24px;background:#fff;border:1px solid var(--borda);overflow:hidden;display:flex;align-items:center;justify-content:center}
+.cl-div-foto img{width:100%;height:100%;object-fit:contain}
+.cl-div-foto img.cl-div-logo{width:46%;height:46%}
+.cl-div-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2vh}
+.cl-div-rot{align-self:flex-start;font-size:clamp(15px,1.1vw,22px);font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--preto);background:var(--amarelo);padding:6px 16px;border-radius:999px}
+.cl-div-rot.promo{background:var(--vermelho);color:#fff}
+.cl-div-marca{font-size:clamp(16px,1.3vw,26px);font-weight:600;color:var(--texto-sec);text-transform:uppercase;letter-spacing:.8px}
+.cl-div-nome{font-family:var(--display);font-weight:800;font-size:clamp(34px,3.8vw,84px);line-height:1.04;letter-spacing:-.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cl-div-de{font-size:clamp(20px,1.8vw,38px);color:var(--texto-sec);text-decoration:line-through;font-weight:600}
+.cl-div-preco{font-family:var(--display);font-weight:800;font-size:clamp(64px,7.4vw,160px);line-height:1;letter-spacing:-2px;white-space:nowrap}
+.cl-div-preco.promo{color:var(--vermelho)}
+.cl-div-selo{align-self:flex-start;padding:6px 16px;border-radius:999px;background:var(--preto);color:var(--amarelo);font-weight:700;font-size:clamp(15px,1.15vw,22px)}
+.cl-div-rodape{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:2vw;padding-right:150px;font-size:clamp(15px,1.1vw,22px);color:var(--texto-sec)}
+.cl-div-rodape b{color:var(--texto)}
+.cl-div-pontos{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:50%;margin-left:auto}
+.cl-div-pontos i{width:10px;height:10px;border-radius:50%;background:#D8D4C8}
+.cl-div-pontos i.at{background:var(--preto)}
+@keyframes cl-div-entra{0%{opacity:0;transform:translateX(30px)}100%{opacity:1;transform:none}}
+@media (max-aspect-ratio: 1/1){ .cl-div-card{flex-direction:column;text-align:center} .cl-div-foto{height:auto;width:min(70vw,60vh)} .cl-div-rot,.cl-div-selo{align-self:center} }
 /* o mascote animado fica numa camada própria: assim o texto ao lado não é redesenhado a cada quadro
    (no Chrome do Windows isso fazia o título "tremer" para os lados) */
 .cl-boas-topo img,.cl-obrigado img{will-change:transform;backface-visibility:hidden}
@@ -239,7 +261,10 @@ function desenhar(d){
   if(chave===ultimaChave) return;
   ultimaChave = chave; ultimo = d;
   document.getElementById('clFaz').hidden = !d.faz;
-  if(cons) return;   // o cliente está consultando um preço: a tela da venda volta quando ele terminar
+  if(d.fase!=='livre'){ divParar(); }   // 2.28.0: venda, consulta ou agradecimento interrompem a divulgação
+  else if(faseAnterior!=='livre') livreDesde = Date.now();
+  if(cons) return;
+  if(d.fase==='livre' && div){ faseAnterior = d.fase; if(divItens()) divDesenhar(); else divTocar(); return; }   // segue passando (com a lista nova)   // o cliente está consultando um preço: a tela da venda volta quando ele terminar
   const el = document.getElementById('cl');
   if(d.fase==='concluida' && d.concluida){
     el.innerHTML = `<div class="cl-fim">
@@ -328,6 +353,43 @@ function festejar(){
   festaAnim = requestAnimationFrame(q);
 }
 
+/* ----- 2.28.0: Divulgações (descanso de tela) -----
+   Com o caixa livre há "espera" segundos, mostra os produtos que o PDV mandou (d.divulgacao), um por vez,
+   "tempo" segundos cada. Some quando a venda começa, quando o cliente toca na tela ou abre a consulta. */
+let livreDesde = Date.now(), div = null, divForcar = false;
+function divItens(){ return ultimo && ultimo.fase==='livre' && ultimo.divulgacao && (ultimo.divulgacao.itens||[]).length ? ultimo.divulgacao : null; }
+function divParar(){ if(div){ clearTimeout(div.t); div = null; } divForcar = false; }
+function divDesenhar(){
+  const dv = divItens(); if(!dv || !div){ divParar(); return; }
+  if(div.i >= dv.itens.length) div.i = 0;
+  const p = dv.itens[div.i], n = dv.itens.length, promo = p.precoPromo!=null;
+  document.getElementById('cl').innerHTML = `<div class="cl-div" onclick="divTocar()">
+    <div class="cl-cartao cl-div-card">
+      <div class="cl-div-foto"><img src="${esc(p.foto)}" alt="" onerror="this.src='../imagens/Chinatown_Imports_Logo.png';this.className='cl-div-logo';this.onerror=null"></div>
+      <div class="cl-div-info">
+        <span class="cl-div-rot${promo?' promo':''}">${promo ? 'Promoção' : 'Confira na loja'}</span>
+        ${p.marca ? `<div class="cl-div-marca">${esc(p.marca)}</div>` : ''}
+        <div class="cl-div-nome">${esc(p.nome)}</div>
+        <div>${promo ? `<div class="cl-div-de">${fmt(p.preco)}</div>` : ''}<div class="cl-div-preco${promo?' promo':''}">${fmt(promo ? p.precoPromo : p.preco)}</div></div>
+        ${promo && p.promo ? `<span class="cl-div-selo">${esc(p.promo)}</span>` : ''}
+      </div>
+    </div>
+    <div class="cl-div-rodape"><span>Siga no Instagram: <b>${INSTA}</b></span>${n>1 && n<=24 ? `<span class="cl-div-pontos">${dv.itens.map((x,j)=>`<i${j===div.i?' class="at"':''}></i>`).join('')}</span>` : ''}</div>
+  </div>`;
+  const prox = dv.itens[(div.i+1) % n]; if(prox && prox.foto) (new Image()).src = prox.foto;   // já carrega a próxima foto
+  clearTimeout(div.t);
+  div.t = setTimeout(()=>{ if(!div) return; div.i++; divDesenhar(); }, Math.max(3, dv.tempo||8)*1000);
+}
+function divTocar(){   // toque do cliente: volta para a boas-vindas e recomeça a contar
+  divParar(); livreDesde = Date.now();
+  const d = ultimo; ultimaChave = ''; desenhar(d || { fase:'livre', promocoes:[] });
+}
+setInterval(()=>{
+  if(cons){ if(div) divParar(); return; }
+  const dv = divItens();
+  if(!dv){ if(div) divTocar(); return; }
+  if(!div && (divForcar || Date.now()-livreDesde >= (dv.espera||60)*1000)){ div = { i:0, t:null }; divForcar = false; divDesenhar(); }
+}, 1000);
 /* ----- tela cheia: botão no canto (aparece com o mouse) ou duplo clique ----- */
 function telaCheia(){
   if(document.fullscreenElement) document.exitFullscreen();
@@ -343,7 +405,7 @@ let cons = null, consTimer = null, consResp = null;
 const icBarras = '<svg class="cl-cons-ic" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>';
 function consultaAbrir(){ cons = { etapa:'aguardando' }; document.body.classList.add('consultando'); desenharConsulta(); }
 function consultaFechar(){
-  cons = null; clearTimeout(consTimer); clearTimeout(consResp); document.body.classList.remove('consultando');
+  cons = null; clearTimeout(consTimer); clearTimeout(consResp); document.body.classList.remove('consultando'); livreDesde = Date.now();
   const d = ultimo; ultimaChave = ''; desenhar(d || { fase:'livre', promocoes:[] });
   try{ if(window.opener && !window.opener.closed) window.opener.focus(); }catch(e){}   // devolve o foco ao caixa, se o navegador deixar
 }
@@ -405,6 +467,7 @@ if(canal){
   canal.onmessage = e=>{
     const d = e.data || {};
     if(d.tipo==='estado') desenhar(d);
+    else if(d.tipo==='divulgarAgora'){ if(!cons && !div && divItens()) divForcar = true; }   // 2.28.0: "Mostrar agora" em Ajustes da Loja
     else if(d.tipo==='consultaResp' && cons && cons.etapa==='buscando' && d.codigo===cons.codigo){
       clearTimeout(consResp);
       cons = d.produto ? { etapa:'resultado', produto:d.produto } : { etapa:'nao', codigo:d.codigo };
