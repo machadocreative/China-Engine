@@ -1270,7 +1270,6 @@ Primeira versão estável do China Engine. A numeração passa para a série 1.x
 ### Removido
 
 - O asterisco (*) e a nota "Entrada antiga, atribuída ao fornecedor principal" da aba Fornecedores.
-
 ---
 
 ## [0.8.1] - 2026-11-07
