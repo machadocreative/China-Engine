@@ -46,6 +46,29 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 
 ---
 
+## [2.31.0] - 2026-12-14
+
+### Adicionado
+
+- **Filtros no celular (Estoque e Histórico)**: a barra de filtros sai da tela e entra um botão **Filtros** ao lado da busca, com o número de filtros ligados ("Filtros 2"). Ele abre um painel de baixo para cima com os mesmos filtros em lista (Estoque: Categoria, Preço, Custo, Estoque, Movimentações e a ordem; Histórico: Tipo, Categoria, Pagamento, Valor e a ordem). No fim, **Aplicar filtros** (fecha) e **Limpar filtros** (zera e continua aberto). A lista atrás já muda enquanto os filtros são escolhidos.
+- **Tela do cliente: a lista da venda rola com o dedo** (tela touch). Antes ela mostrava só os 9 itens mais novos e cortava o resto. Agora mostra todos, com uma barra fina e um esmaecido no pé quando há mais itens. Quando entra um item novo, a lista volta ao topo (o mais novo fica em cima), a não ser que o cliente tenha rolado nos últimos segundos; sem item novo, ela fica onde estava.
+
+### Alterado
+
+- **Métricas → Desempenho**: ficam 3 blocos (Faturamento, Lucro bruto e Margem); saiu o "Custo das vendas". Passar o mouse (ou tocar) no Lucro bruto mostra a conta: Faturamento − Custo das vendas = Lucro bruto.
+- **Métricas → Desempenho, Aquisições e A receber**: os blocos ocupam o card por igual e o conteúdo fica centralizado. Os textos pequenos e cinzas (unidades, compras, "vendas − aquisições", "a cada R$ 100 em compras…" e a nota sobre o caixa) foram para o mouse, com um ⓘ ao lado do nome do bloco.
+- **Métricas → Melhores datas**: o dia da semana sem maiúsculas ("Segunda-feira").
+- **Métricas → Categorias × horário**: mais espaço entre as linhas, com uma linha fina entre elas.
+- **Métricas → Formas de pagamento**: forma com R$ 0,00 não aparece.
+- **Título curto quando não cabe**: se o título da tela quebrar em duas linhas (celular ou janela estreita), "Histórico de movimentações" vira **"Histórico"** (também "Controle de Estoque" → "Estoque" e "PDV · Ponto de venda" → "PDV").
+
+### Corrigido
+
+- **Finanças → Despesas**: espaço entre "Nenhuma despesa avulsa neste mês" e os botões.
+- **Tela do cliente**: a etiqueta "Combo" (e "Promoção") aparecia cortada ("Com") quando o nome era longo. Agora só o nome encolhe; a etiqueta fica inteira.
+
+---
+
 ## [2.30.0] - 2026-12-12
 
 ### Adicionado

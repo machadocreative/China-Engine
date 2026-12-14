@@ -118,6 +118,8 @@
         <input type="search" enterkeyhint="search" autocomplete="off" id="busca" placeholder="Nome, marca ou código" oninput="render()">
         <button type="button" class="busca-x" aria-label="Limpar busca" title="Limpar">×</button>
       </div>
+      <!-- 2.31.0: no celular, os filtros ficam numa tela própria -->
+      <button type="button" class="fl-btn" id="flBtn_es" onclick="flAbrir('es')" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/></svg><span>Filtros</span><b class="fl-n"></b></button>
     </div>
     <div class="hx-filtros es-filtros">
       <div class="hx-chip-wrap"><button class="hx-chip hx-chip-btn hx-multi-btn" id="esCatBtn" onclick="esCatAbrir(event)">Categoria</button>
@@ -236,6 +238,7 @@
         <input type="search" enterkeyhint="search" autocomplete="off" id="fhProduto" placeholder="Produto ou marca" oninput="renderHistorico()">
         <button type="button" class="busca-x" aria-label="Limpar busca" title="Limpar">×</button>
       </div>
+      <button type="button" class="fl-btn" id="flBtn_hx" onclick="flAbrir('hx')" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/></svg><span>Filtros</span><b class="fl-n"></b></button>
     </div>
 
     <div class="hx-cab">
@@ -1402,6 +1405,18 @@
   <svg class="ic-abrir ic-pontos" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
   <svg class="ic-fechar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
 </button>
+
+<!-- ===== Filtros do celular (Estoque e Histórico, 2.31.0): os mesmos filtros da barra, em lista ===== -->
+<div class="fl-fundo" id="flFundo" onclick="flFechar()"></div>
+<div class="fl-painel" id="flPainel" role="dialog" aria-modal="true" aria-labelledby="flTitulo" aria-hidden="true">
+  <div class="fl-cab"><h2 id="flTitulo">Filtros</h2>
+    <button class="fechar" onclick="flFechar()" aria-label="Fechar">&times;</button></div>
+  <div class="fl-corpo" id="flCorpo"></div>
+  <div class="fl-acoes">
+    <button class="btn btn-claro" onclick="flLimpar()">Limpar filtros</button>
+    <button class="btn btn-amarelo" onclick="flFechar()">Aplicar filtros</button>
+  </div>
+</div>
 
 <!-- ===== Menu lateral do celular e do tablet (☰ no topo, 2.30.0) ===== -->
 <div class="mm-fundo" id="menuMovelFundo" onclick="menuMovelFechar()"></div>

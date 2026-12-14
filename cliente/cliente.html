@@ -128,10 +128,18 @@ main{flex:1;min-height:0;display:flex;padding:3vh 3vw;gap:2.4vw}
 .cl-cartao.cl-itens{border-radius:0}   /* 2.14.0: listas e tabelas sem cantos arredondados */
 .cl-itens-cab{display:grid;grid-template-columns:minmax(0,1fr) 7em 9em;gap:1vw;padding:1.2vh 1.6vw;background:#F3F1EA;border-bottom:1px solid var(--borda);font-size:clamp(14px,.95vw,18px);font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--texto-sec)}
 .cl-itens-cab span:not(:first-child){text-align:right}
-.cl-itens-lista{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.cl-itens-lista{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;
+  touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#C9C6BC transparent}
+.cl-itens-lista::-webkit-scrollbar{width:10px}
+.cl-itens-lista::-webkit-scrollbar-thumb{background:#C9C6BC;border-radius:6px;border:2px solid #fff}
+/* 2.31.0: sombra no pé (e no topo) quando há mais itens para rolar */
+.cl-itens-lista.tem-mais{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent)}
+.cl-item{flex-shrink:0}
 .cl-item{display:grid;grid-template-columns:minmax(0,1fr) 7em 9em;gap:1vw;align-items:center;padding:1.2vh 1.6vw;border-bottom:1px solid var(--borda)}
 .cl-item:first-child{background:#E5F2E6;animation:cl-entra .4s ease-out}
-.cl-item-nome{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-item-nome{font-weight:600;display:flex;align-items:center;min-width:0}
+.cl-nome-txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cl-item-nome em{flex-shrink:0;white-space:nowrap}   /* 2.31.0: a etiqueta (Combo, Promoção) fica inteira; só o nome encolhe */
 .cl-item-nome em{font-style:normal;margin-left:8px;font-size:.8em;font-weight:700;color:#fff;background:var(--vermelho);padding:1px 7px;border-radius:6px}
 .cl-item-q{text-align:right;color:var(--texto-sec);white-space:nowrap}
 .cl-item-t{text-align:right;font-weight:700;white-space:nowrap}
@@ -255,6 +263,8 @@ function blocoProduto(p){
 
 /* ----- telas ----- */
 let ultimo = null, faseAnterior = '', ultimaChave = '';
+let clQtdItens = 0, clRolandoAte = 0;   // 2.31.0: rolagem da lista de itens
+function clListaSombra(l){ l.classList.toggle('tem-mais', l.scrollTop + l.clientHeight < l.scrollHeight - 4); l.classList.toggle('rolada', l.scrollTop > 4); }
 function desenhar(d){
   // o PDV reenvia o estado a cada 5 s (sinal de vida): se nada mudou, não redesenha a tela
   const chave = JSON.stringify(d);
@@ -279,20 +289,21 @@ function desenhar(d){
     </div>`;
     if(faseAnterior!=='concluida') festejar();
   } else if(d.fase==='venda'){
-    const itens = d.ordem==='pronta' ? d.itens.slice() : d.itens.slice().reverse(), max = 9;   // 2.20.0: o caixa já manda na ordem da tela
+    const itens = d.ordem==='pronta' ? d.itens.slice() : d.itens.slice().reverse();   // 2.20.0: o caixa já manda na ordem da tela; 2.31.0: lista inteira, com rolagem por toque
     const dv = d.devolucao;   // 2.24.0: troca
-    const devHtml = !dv ? '' : `<div class="cl-item cl-dev-cab"><div class="cl-item-nome">Devolução <em class="cl-tag-dev">Crédito</em></div><div class="cl-item-q"></div><div class="cl-item-t">−${fmt(dv.credito)}</div></div>`
-      + dv.itens.map(i=>`<div class="cl-item cl-sub cl-dev"><div class="cl-item-nome">${esc(i.nome)}</div><div class="cl-item-q">${i.qtd} × ${fmt(i.unit)}</div><div class="cl-item-t">−${fmt(i.total)}</div></div>`).join('');
+    const listaAntes = el.querySelector('.cl-itens-lista'), rolagemAntes = listaAntes ? listaAntes.scrollTop : 0;
+    const qtdAntes = clQtdItens; clQtdItens = itens.length;
+    const devHtml = !dv ? '' : `<div class="cl-item cl-dev-cab"><div class="cl-item-nome"><span class="cl-nome-txt">Devolução</span><em class="cl-tag-dev">Crédito</em></div><div class="cl-item-q"></div><div class="cl-item-t">−${fmt(dv.credito)}</div></div>`
+      + dv.itens.map(i=>`<div class="cl-item cl-sub cl-dev"><div class="cl-item-nome"><span class="cl-nome-txt">${esc(i.nome)}</span></div><div class="cl-item-q">${i.qtd} × ${fmt(i.unit)}</div><div class="cl-item-t">−${fmt(i.total)}</div></div>`).join('');
     el.innerHTML = `<div class="cl-venda">
       ${d.produto ? blocoProduto(d.produto) : ''}
       <div class="cl-cartao cl-itens">
         <div class="cl-itens-cab"><span>Produto</span><span>Qtd</span><span>Total</span></div>
-        <div class="cl-itens-lista">${dv && dv.emDevolucao ? devHtml : ''}${itens.length ? itens.slice(0,max).map(i=> i.combo ? `
-          <div class="cl-item cl-combo"><div class="cl-item-nome">${esc(i.nome)}<em class="cl-tag-combo">${i.kit?'Kit':'Combo'}</em></div>
+        <div class="cl-itens-lista">${dv && dv.emDevolucao ? devHtml : ''}${itens.length ? itens.map(i=> i.combo ? `
+          <div class="cl-item cl-combo"><div class="cl-item-nome"><span class="cl-nome-txt">${esc(i.nome)}</span><em class="cl-tag-combo">${i.kit?'Kit':'Combo'}</em></div>
             <div class="cl-item-q"></div><div class="cl-item-t">${fmt(i.total)}${i.ajuste<0 ? `<small>−${fmt(Math.abs(i.ajuste))} no ${i.kit?'kit':'combo'}</small>` : ''}</div></div>` : `
-          <div class="cl-item${i.sub?' cl-sub':''}"><div class="cl-item-nome">${esc(i.nome)}${i.promo?'<em>Promoção</em>':''}</div>
+          <div class="cl-item${i.sub?' cl-sub':''}"><div class="cl-item-nome"><span class="cl-nome-txt">${esc(i.nome)}</span>${i.promo?'<em>Promoção</em>':''}</div>
             <div class="cl-item-q">${i.semPreco ? i.qtd+' un.' : i.qtd+' × '+fmt(i.unit)}</div><div class="cl-item-t">${i.semPreco ? '' : fmt(i.total)}</div></div>`).join('')
-            + (itens.length>max ? `<div class="cl-mais">+ ${itens.length-max} item(ns) anterior(es)</div>` : '')
           : (dv ? '' : '<div class="cl-mais" style="padding:3vh 1.6vw">Os produtos aparecem aqui conforme são registrados.</div>')}${dv && !dv.emDevolucao ? devHtml : ''}</div>
       </div>
     </div>
@@ -309,6 +320,15 @@ function desenhar(d){
       </div>
       ${blocoInsta('Siga no Instagram')}
     </div>`;
+    // 2.31.0: a lista rola por toque. Item novo volta para o topo (o mais novo fica em cima), a não ser que o
+    // cliente esteja rolando agora; sem item novo, a lista fica onde estava.
+    const lista = el.querySelector('.cl-itens-lista');
+    if(lista){
+      lista.scrollTop = (itens.length > qtdAntes && Date.now() > clRolandoAte) ? 0 : rolagemAntes;
+      clListaSombra(lista);
+      lista.addEventListener('scroll', ()=>clListaSombra(lista), { passive:true });
+      ['touchstart','touchmove','wheel','pointerdown'].forEach(t=>lista.addEventListener(t, ()=>{ clRolandoAte = Date.now() + 8000; }, { passive:true }));
+    }
   } else if(d.fase==='consulta' && d.produto){
     el.innerHTML = `<div class="cl-consulta">${blocoProduto(d.produto)}</div>
       <div class="cl-lado">${blocoInsta('Siga no Instagram')}</div>`;

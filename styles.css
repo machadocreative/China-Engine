@@ -2594,3 +2594,72 @@ body.menu-movel-aberto .menu-movel{transform:none;visibility:visible;box-shadow:
 #cbPreviaKit{display:block}
 .kt-faixas b{font-size:15px;font-weight:700;text-align:right}
 .kt-max{margin-bottom:0}
+
+/* ===== 2.31.0 ===== */
+/* Métricas: Desempenho, Aquisições e A receber com 3 blocos lado a lado, centralizados; dicas no mouse (ícone ⓘ) */
+.ds-tiles.ds-tiles-3{grid-template-columns:repeat(3,1fr)}
+.ds-tiles-3 .ds-tile{text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ds-tiles-3 .ds-meta-barra{align-self:stretch}
+.ds-tile[data-tip]{cursor:help}
+.ds-tile-rot{display:inline-flex !important;align-items:center;gap:5px}
+.ds-tile-i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;opacity:.55;flex-shrink:0}
+.ds-tile[data-tip]:hover .ds-tile-i{opacity:1}
+.ds-tip .ds-tip-total{border-top:1px solid rgba(255,255,255,.25);margin-top:2px;padding-top:2px;font-weight:700}
+.ds-tip .ds-tip-sec{max-width:260px;white-space:normal;line-height:1.4}
+@media(max-width:620px){
+  .ds-tiles.ds-tiles-3{gap:6px}
+  .ds-tiles-3 .ds-tile{padding:10px 6px}
+  .ds-tiles-3 .ds-tile b{font-size:15px}
+  .ds-tiles-3 .ds-tile-rot{font-size:14px;line-height:1.2}
+  .ds-tiles-3 .ds-tile-i{display:none}
+}
+/* Melhores datas: dia da semana sem maiúsculas ("Segunda-feira") */
+.ds-rank-topo small{text-transform:none}
+/* Categorias × horário: mais espaço entre as linhas */
+.ds-ch-lista{gap:0}
+.ds-ch-lista li{padding:11px 0;border-top:1px solid var(--borda)}
+.ds-ch-lista li:first-child{border-top:none;padding-top:2px}
+/* Finanças → Despesas: espaço antes dos botões */
+#fzDespesas .cfg-acoes{margin-top:16px}
+/* Filtros no celular (Estoque e Histórico): botão ao lado da busca + painel de baixo para cima */
+.fl-btn{display:none}
+@media(max-width:620px){
+  .es-filtros{display:none}
+  .es-busca-linha{display:flex;gap:8px;align-items:center}
+  .es-busca-linha .campo-busca{flex:1;min-width:0}
+  .hx-filtros > *:not(.hx-busca):not(.fl-btn){display:none}
+  .hx-filtros{flex-wrap:nowrap}
+  .hx-filtros .campo-busca.hx-busca{flex:1 1 auto;min-width:0;order:0}
+  .fl-btn{
+    display:inline-flex;align-items:center;gap:6px;flex-shrink:0;height:46px;padding:0 14px;border-radius:999px;
+    border:1px solid var(--borda-forte);background:#fff;color:var(--texto);font:inherit;font-size:15px;font-weight:600;
+  }
+  .fl-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+  .fl-btn.ativo{background:var(--preto);border-color:var(--preto);color:#fff}
+  .fl-n:empty{display:none}
+  .fl-n{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--amarelo);color:var(--preto);font-size:14px;display:inline-flex;align-items:center;justify-content:center}
+}
+.fl-fundo{position:fixed;inset:0;background:rgba(26,26,23,.45);z-index:170;opacity:0;pointer-events:none;transition:opacity .2s}
+.fl-painel{
+  position:fixed;left:0;right:0;bottom:0;max-height:88dvh;z-index:171;background:var(--card);border-radius:18px 18px 0 0;
+  display:flex;flex-direction:column;transform:translateY(102%);visibility:hidden;transition:transform .22s ease-out,visibility 0s .22s;
+}
+body.fl-aberto .fl-fundo{opacity:1;pointer-events:auto}
+body.fl-aberto .fl-painel{transform:none;visibility:visible;transition:transform .22s ease-out;box-shadow:0 -8px 24px rgba(0,0,0,.2)}
+.fl-cab{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 10px;border-bottom:1px solid var(--borda)}
+.fl-cab h2{font-family:var(--display);font-size:19px;font-weight:700;margin:0}
+.fl-corpo{flex:1;min-height:0;overflow-y:auto;padding:6px 18px 12px;display:flex;flex-direction:column}
+.fl-corpo .hx-chip-wrap{display:block;position:static;padding:12px 0;border-bottom:1px solid var(--borda)}
+.fl-corpo .hx-chip-wrap > .hx-chip-btn{pointer-events:none;background:none;border:none;padding:0;margin:0 0 8px;height:auto;font-size:15px;font-weight:700;color:var(--texto)}
+.fl-corpo .hx-chip-wrap > .hx-chip-btn::after{display:none}
+.fl-corpo .hx-pop{position:static;display:block !important;box-shadow:none;border:none;padding:0;margin:0 !important;min-width:0;width:100%;max-width:none;background:transparent;z-index:auto}
+.fl-corpo .hx-pop .hx-multi-lista{max-height:none}
+.fl-corpo .hx-pop label{font-size:14px;color:var(--texto-sec)}
+.fl-corpo .hx-pop input[type=text],.fl-corpo .hx-pop input[type=number]{flex:1;min-width:0;height:42px}
+.fl-corpo > label.hx-chip,.fl-corpo > .hx-chip-btn{margin-top:12px;height:46px;border-radius:12px;justify-content:space-between;background:var(--bg);border:1px solid var(--borda)}
+.fl-corpo > label.hx-chip select{width:100%;font-size:15px}
+.fl-acoes{display:flex;gap:10px;padding:12px 18px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--borda)}
+.fl-acoes .btn{flex:1;height:48px;font-size:15px}
+@media(min-width:621px){ .fl-fundo,.fl-painel{display:none} }
+.fl-cab .fechar{background:none;border:none;font-size:28px;color:var(--texto-sec);line-height:1;width:40px;height:40px;margin-right:-10px}
+.fl-corpo .hx-chip-wrap > .hx-chip-btn{max-width:none;white-space:normal;text-align:left}

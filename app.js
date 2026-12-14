@@ -1,7 +1,7 @@
 /* =========================================================
    CONFIGURAÇÃO
    ========================================================= */
-const VERSAO = '2.30.0';
+const VERSAO = '2.31.0';
 const CHAVE = 'chinatown_estoque_v1';
 
 /* Senha do gerente para alterar preço (na saída e na edição do produto).
@@ -156,6 +156,7 @@ function alternarDirecao(){
 /* Data/hora da última movimentação do produto (para ordenar o Estoque); sem movimentação = '' */
 function ultimaMovDe(p){ return p.movimentacoes.reduce((m,x)=>{ const k = (x.data||'') + ' ' + (x.hora||''); return k>m ? k : m; }, ''); }
 function render(){
+  flContar();   // 2.31.0: número de filtros ligados no botão "Filtros" do celular
   if(estado.config && 'senhaGerente' in estado.config) migrarSenhaGerente();   // senha antiga em texto (backup ou aparelho antigo)
   servicosTela();   // liga/desliga o módulo Serviços conforme a configuração (que também vem da sincronização)
   inventarioAviso();
@@ -283,7 +284,8 @@ function esCatMarcar(cb){
   const b = document.querySelector('#esPopCat .btn-mini'); if(b) b.disabled = !esCats.size;
   render();
 }
-function esFaixaAbrir(k, ev){
+function esFaixaAbrir(k, ev){ esFaixaRender(k); alternarPop('esFx_'+k, ev); }
+function esFaixaRender(k){
   const el = document.getElementById('esFx_'+k), f = esFaixas[k] || {}, cfg = ES_FAIXA[k];
   el.innerHTML = `<label>${cfg.rot}${cfg.moeda ? ' (R$)' : ''} entre</label>
     <div style="display:flex;gap:6px">
@@ -291,7 +293,6 @@ function esFaixaAbrir(k, ev){
       <input type="number" id="esFx_${k}Max" placeholder="máx" min="0" ${cfg.moeda?'step="0.01"':'step="1"'} value="${f.max??''}" oninput="esFaixaLer('${k}')">
     </div>
     <button class="btn btn-claro btn-mini" style="margin-top:8px" onclick="delete esFaixas['${k}'];esFaixaAbrirDeNovo('${k}')">Limpar</button>`;
-  alternarPop('esFx_'+k, ev);
 }
 function esFaixaAbrirDeNovo(k){ ['Min','Max'].forEach(x=>{ const i = document.getElementById('esFx_'+k+x); if(i) i.value=''; }); render(); }
 function esFaixaLer(k){
@@ -3353,6 +3354,58 @@ function aplicarPeriodoPersonalizado(){
   else { hxPeriodo = { tipo:'custom', de, ate }; renderHistorico(); }
 }
 
+/* ----- Filtros no celular (2.31.0): botão "Filtros" ao lado da busca abre uma tela com os mesmos filtros da barra.
+   Os controles da barra são levados para dentro do painel (mesmos ids e funções) e voltam ao fechar.
+   Os filtros valem na hora (a lista atrás já muda); "Aplicar filtros" fecha, "Limpar filtros" zera e continua aberto. ----- */
+let flTela = null, flVolta = [];
+const FL_BARRA = { es:'#viewEstoque .es-filtros', hx:'#viewHistorico .hx-filtros' };
+function flAtivos(t){
+  if(t==='es') return esCats.size + Object.keys(esFaixas).filter(k=>esFaixas[k]).length;
+  const v = ['fhValMin','fhValMax'].some(id=>{ const i = document.getElementById(id); return i && String(i.value).trim()!==''; });
+  return Object.values(hxMulti).filter(x=>x.size).length + (v ? 1 : 0);
+}
+function flContar(){
+  ['es','hx'].forEach(t=>{
+    const b = document.getElementById('flBtn_'+t); if(!b) return;
+    const n = flAtivos(t);
+    b.querySelector('.fl-n').textContent = n ? n : '';
+    b.classList.toggle('ativo', n>0);
+    b.setAttribute('aria-label', n ? `Filtros: ${n} ligado${n===1?'':'s'}` : 'Filtros');
+  });
+}
+function flRenderPops(t){
+  if(t==='es'){ esCatRender(); Object.keys(ES_FAIXA).forEach(k=>{ if(document.getElementById('esFx_'+k)) esFaixaRender(k); }); }
+  else Object.keys(hxMulti).forEach(c=>hxMultiRender(c));
+}
+function flAbrir(t){
+  if(flTela) flFechar();
+  const barra = document.querySelector(FL_BARRA[t]); if(!barra) return;
+  fecharPops(); menuMovelFechar();
+  flTela = t; flVolta = [];
+  flRenderPops(t);
+  const corpo = document.getElementById('flCorpo');
+  [...barra.children].filter(n=>!n.matches('.hx-busca, .fl-btn')).forEach(n=>{ flVolta.push([n, n.nextSibling]); corpo.appendChild(n); });
+  document.getElementById('flTitulo').textContent = t==='es' ? 'Filtros do Estoque' : 'Filtros do Histórico';
+  document.body.classList.add('fl-aberto');
+  document.getElementById('flPainel').setAttribute('aria-hidden','false');
+}
+function flFechar(){
+  if(!flTela) return;
+  const barra = document.querySelector(FL_BARRA[flTela]);
+  flVolta.forEach(([n])=>barra.insertBefore(n, barra.querySelector('.hx-busca, .fl-btn')));
+  flVolta = []; flTela = null;
+  document.body.classList.remove('fl-aberto');
+  document.getElementById('flPainel').setAttribute('aria-hidden','true');
+  flContar();
+}
+function flLimpar(){
+  if(flTela==='es'){ esCats.clear(); Object.keys(esFaixas).forEach(k=>delete esFaixas[k]); flRenderPops('es'); render(); }
+  else if(flTela==='hx'){ Object.values(hxMulti).forEach(x=>x.clear()); document.getElementById('fhValMin').value=''; document.getElementById('fhValMax').value=''; flRenderPops('hx'); renderHistorico(); }
+  flContar(); toast('Filtros limpos.');
+}
+window.addEventListener('resize', ()=>{ if(flTela && window.innerWidth>620) flFechar(); });
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && flTela) flFechar(); });
+
 /* ----- Pop-ups dos filtros ----- */
 function fecharPops(){ document.querySelectorAll('.hx-pop.aberto').forEach(p=>p.classList.remove('aberto')); }
 function alternarPop(id, ev){
@@ -3522,6 +3575,7 @@ function hxAbrirNoEstoque(pid, mid){
   }, 80);
 }
 function renderHistorico(){
+  flContar();
   const caixa = nivelAtual()==='caixa';
   // Caixa: só o dia de hoje, sem compras nem inventário (que mostram custo)
   if(caixa && !(hxPeriodo.tipo==='dia' && hxPeriodo.ref===hoje())) hxPeriodo = { tipo:'dia', ref:hoje() };
@@ -4452,11 +4506,11 @@ function criarExemplo(){
    NAVEGAÇÃO ENTRE MÓDULOS (barra inferior)
    ========================================================= */
 const VIEWS = {
-  pdv:        { secao:'viewPdv',        titulo:'PDV · Ponto de venda' },
+  pdv:        { secao:'viewPdv',        titulo:'PDV · Ponto de venda', curto:'PDV' },   // curto: quando o título não cabe numa linha (2.31.0)
   alertas:    { secao:'viewAlertas',    titulo:'Pontos de atenção' },
-  estoque:    { secao:'viewEstoque',    titulo:'Controle de Estoque' },
+  estoque:    { secao:'viewEstoque',    titulo:'Controle de Estoque', curto:'Estoque' },
   servicos:   { secao:'viewServicos',   titulo:'Serviços' },
-  historico:  { secao:'viewHistorico',  titulo:'Histórico de movimentações' },
+  historico:  { secao:'viewHistorico',  titulo:'Histórico de movimentações', curto:'Histórico' },
   financeiro: { secao:'viewFinanceiro', titulo:'Gestão do MEI' },   // 2.30.0: o antigo Financeiro, dentro de Finanças
   financas:   { secao:'viewFinancas',   titulo:'Finanças' },   // 2.30.0
   desempenho: { secao:'viewDesempenho', titulo:'Métricas' },   // módulo renomeado de Desempenho para Métricas (2.3.0)
@@ -4464,6 +4518,13 @@ const VIEWS = {
   config:     { secao:'viewConfig',     titulo:'Sistema' }   // antes "Configurações" (2.16.0)
 };
 let viewAtual = 'pdv', viewAnterior = 'pdv';
+/* 2.31.0: se o título da tela quebrar em duas linhas (celular, janela estreita), usa o nome curto */
+function tituloAjustar(){
+  const el = document.getElementById('tituloView'), cfg = VIEWS[viewAtual]; if(!el || !cfg) return;
+  el.textContent = cfg.titulo;
+  if(cfg.curto && el.getClientRects().length && el.offsetHeight > parseFloat(getComputedStyle(el).fontSize)*1.6) el.textContent = cfg.curto;
+}
+window.addEventListener('resize', ()=>tituloAjustar());
 function mostrarView(v){
   if(!VIEWS[v]) return;
   if(v==='servicos' && !servicosAtivos()) v = 'estoque';
@@ -4476,10 +4537,10 @@ function mostrarView(v){
     b.classList.toggle('ativo-movel', v==='servicos' && b.dataset.nav==='estoque');   // celular: Serviços é uma aba do Estoque
   });
   document.querySelectorAll('header .acoes [data-view]').forEach(b=>b.classList.toggle('fora', b.dataset.view!==v));
-  document.getElementById('tituloView').textContent = VIEWS[v].titulo;
+  tituloAjustar();
   fecharFab();
   document.getElementById('notif').classList.toggle('ativo', v==='alertas');
-  menuMovelFechar();   // 2.30.0: celular — a engrenagem saiu do topo; tudo fica no menu ☰
+  menuMovelFechar(); flFechar();   // 2.30.0: celular — a engrenagem saiu do topo; tudo fica no menu ☰
   document.getElementById('fab').style.display = (v==='estoque' || v==='historico' || v==='servicos') && nivelAtual()!=='consulta' ? '' : 'none';   // ⊕ no Estoque e no Histórico (o ☰ do PDV aparece pelo CSS)
   document.querySelectorAll('#fabMenu [data-fab]').forEach(b=>b.style.display = b.dataset.fab===v ? '' : 'none');   // cada tela tem as suas ações
   document.body.classList.toggle('modo-historico', v==='historico');   // trava a rolagem da página: só a lista do histórico rola
@@ -5003,11 +5064,10 @@ function renderDesempenho(){
     ${dsBlocoEvolucao(vendas, de, ate, aqs)}
     <div class="ds-card">
       <div class="ds-cab"><div><h3>Desempenho</h3><small>Vendas do período: quanto entrou, quanto custou o que foi vendido e quanto sobrou</small></div></div>
-      <div class="ds-tiles ds-tiles-card">
-        <div class="ds-tile"><span>Faturamento</span><b>${fmtBRL(fat)}</b><small>${fmtQtd({ qtd:soma(vendas,'qtd'), qtdS:soma(vendas,'qtdS') })}</small>${dsMetaProg('fat', fat)}</div>
-        <div class="ds-tile"><span>Custo das vendas</span><b>${fmtBRL(custo)}</b></div>
-        <div class="ds-tile"><span>Lucro bruto</span><b class="${lucro<0?'neg':''}">${fmtBRL(lucro)}</b>${dsMetaProg('lucro', lucro)}</div>
-        <div class="ds-tile"><span>Margem</span><b class="${margem<0?'neg':''}">${fmtPctDs(margem)}</b></div>
+      <div class="ds-tiles ds-tiles-card ds-tiles-3">
+        <div class="ds-tile" ${dsTileTip(`<b>Faturamento</b><span>Vendido no período <em>${fmtQtd({ qtd:soma(vendas,'qtd'), qtdS:soma(vendas,'qtdS') })}</em></span>`)}>${dsTileRot('Faturamento')}<b>${fmtBRL(fat)}</b>${dsMetaProg('fat', fat)}</div>
+        <div class="ds-tile" ${dsTileTip(`<b>Lucro bruto</b><span>Faturamento <em>${fmtBRL(fat)}</em></span><span>− Custo das vendas <em>${fmtBRL(custo)}</em></span><span class='ds-tip-total'>= Lucro bruto <em>${fmtBRL(lucro)}</em></span>`)}>${dsTileRot('Lucro bruto')}<b class="${lucro<0?'neg':''}">${fmtBRL(lucro)}</b>${dsMetaProg('lucro', lucro)}</div>
+        <div class="ds-tile" ${dsTileTip(`<b>Margem</b><span class='ds-tip-sec'>Quanto do faturamento sobrou de lucro bruto</span><span>${fmtBRL(lucro)} ÷ ${fmtBRL(fat)} <em>${fmtPctDs(margem)}</em></span>`)}>${dsTileRot('Margem')}<b class="${margem<0?'neg':''}">${fmtPctDs(margem)}</b></div>
       </div>
     </div>
     ${dsBlocoAReceber()}
@@ -5047,7 +5107,7 @@ function dsBlocoAReceber(){
   const velha = pend[0], dias = Math.max(0, diasDesde(velha.data));
   return `<div class="ds-card ds-areceber">
     <div class="ds-cab"><div><h3>A receber</h3><small>Vendas com pagamento pendente, de qualquer data. O valor entra no faturamento no dia em que for recebido.</small></div></div>
-    <div class="ds-tiles ds-aq-tiles">
+    <div class="ds-tiles ds-aq-tiles ds-tiles-3">
       <div class="ds-tile"><span>Total pendente</span><b class="pend">${fmtBRL(tot)}</b><small>${pend.some(x=>x.estimado) ? 'saídas antigas pelo preço atual' : ''}</small></div>
       <div class="ds-tile"><span>Vendas pendentes</span><b>${pend.length}</b></div>
       <div class="ds-tile"><span>Mais antiga</span><b>${fmtData(velha.data).slice(0,5)}</b><small>${dias<=0 ? 'hoje' : dias===1 ? 'há 1 dia' : `há ${dias} dias`}</small></div>
@@ -5074,6 +5134,9 @@ function dsLegAlternar(k){
   const el = document.getElementById('dsLinha'); if(el){ el.innerHTML = svgLinha(dsSerie.pontos); ligarCrosshair(); }
 }
 /* ----- Aquisições × caixa e lucro (2.20.0) ----- */
+/* 2.31.0: blocos dos cards Desempenho e Aquisições — as dicas saíram da tela e foram para o mouse (no toque, ao tocar) */
+function dsTileTip(html){ return `data-tip="${escapar(html)}"`; }
+function dsTileRot(t){ return `<span class="ds-tile-rot">${t}<svg class="ds-tile-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg></span>`; }
 function dsBlocoAquisicoes(fat, lucro, aqs){
   const aq = cent(soma(aqs,'valor'));
   if(!aqs.length) return '';
@@ -5081,12 +5144,11 @@ function dsBlocoAquisicoes(fat, lucro, aqs){
   const caixa = cent(fat - aq), ret = aq>0 ? lucro/aq*100 : NaN;
   return `<div class="ds-card">
     <div class="ds-cab"><div><h3>Aquisições</h3><small>O dinheiro que saiu para comprar mercadoria no período, comparado com as vendas e o lucro</small></div></div>
-    <div class="ds-tiles ds-aq-tiles">
-      <div class="ds-tile"><span>Total em aquisições</span><b>${fmtBRL(aq)}</b><small>${compras} ${compras===1?'compra':'compras'} · ${un} un.</small></div>
-      <div class="ds-tile"><span>Caixa do período</span><b class="${caixa<0?'neg':''}">${caixa<0?'−':''}${fmtBRL(Math.abs(caixa))}</b><small>vendas ${fmtBRL(fat)} − aquisições ${fmtBRL(aq)}</small></div>
-      <div class="ds-tile"><span>Retorno das compras</span><b class="${ret<0?'neg':''}">${fmtPctDs(ret)}</b><small>${isFinite(ret) ? `a cada R$ 100 em compras, ${fmtBRL(Math.max(0,ret))} de lucro nas vendas` : ''}</small></div>
+    <div class="ds-tiles ds-aq-tiles ds-tiles-3">
+      <div class="ds-tile" ${dsTileTip(`<b>Total em aquisições</b><span>Compras <em>${compras}</em></span><span>Unidades <em>${un} un.</em></span>`)}>${dsTileRot('Total em aquisições')}<b>${fmtBRL(aq)}</b></div>
+      <div class="ds-tile" ${dsTileTip(`<b>Caixa do período</b><span>Vendas <em>${fmtBRL(fat)}</em></span><span>− Aquisições <em>${fmtBRL(aq)}</em></span><span class='ds-tip-total'>= Caixa <em>${caixa<0?'−':''}${fmtBRL(Math.abs(caixa))}</em></span><span class='ds-tip-sec'>O lucro usa o custo do que foi vendido. As aquisições repõem o estoque e podem ser vendidas depois: um mês de compras grandes pode deixar o caixa negativo mesmo com lucro.</span>`)}>${dsTileRot('Caixa do período')}<b class="${caixa<0?'neg':''}">${caixa<0?'−':''}${fmtBRL(Math.abs(caixa))}</b></div>
+      <div class="ds-tile" ${dsTileTip(`<b>Retorno das compras</b><span class='ds-tip-sec'>${isFinite(ret) ? `A cada R$ 100 em compras, ${fmtBRL(Math.max(0,ret))} de lucro nas vendas.` : 'Sem compras no período.'}</span>`)}>${dsTileRot('Retorno das compras')}<b class="${ret<0?'neg':''}">${fmtPctDs(ret)}</b></div>
     </div>
-    <p class="ds-aq-nota">O lucro usa o custo do que foi vendido. As aquisições repõem o estoque e podem ser vendidas depois: um mês de compras grandes pode deixar o caixa negativo mesmo com lucro.</p>
   </div>`;
 }
 function dsBlocoEvolucao(vendas, de, ate, aqs){
@@ -5327,6 +5389,7 @@ function dsBlocoPagamentos(vendas){
   Object.values(g).forEach(x=>x.qtd = Math.round(x.qtd));
   // da forma mais usada (nº de vendas) para a menos usada; empate: maior faturamento
   const lista = Object.keys(g).map(k=>({ ...g[k], nome: k ? nomePagamento(k) : 'Não informada', n:g[k].vendas.size }))
+    .filter(x=>Math.abs(x.fat) > 0.004)   // 2.31.0: forma com R$ 0,00 não aparece
     .sort((a,b)=>b.n-a.n || b.fat-a.fat);
   if(!lista.length) return '';
   const max = Math.max(...lista.map(x=>x.fat)) || 1, total = soma(lista,'fat') || 1;
