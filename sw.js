@@ -89,11 +89,12 @@ self.addEventListener('notificationclick', e => {
       await chamarWorker('PATCH', '/pix/' + encodeURIComponent(dados.pixId), { status: 'dispensado' });
       return;
     }
-    const ver = dados.tipo === 'pix' ? 'pix' : '';
+    // 2.32.0: venda → abre o Histórico com a venda piscando (a tag da venda é "venda:<id>:<data>")
+    const ver = dados.tipo === 'pix' ? 'pix' : (dados.tipo === 'venda' && /^venda:/.test(dados.ref || '')) ? dados.ref : '';
     const janelas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const j of janelas) {
       if ('focus' in j) { await j.focus(); if (ver) j.postMessage({ tipo: 'abrir', ver }); return; }
     }
-    return self.clients.openWindow(self.registration.scope + (ver ? '?ver=' + ver : ''));
+    return self.clients.openWindow(self.registration.scope + (ver ? '?ver=' + encodeURIComponent(ver) : ''));
   })());
 });

@@ -46,6 +46,27 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 
 ---
 
+## [2.32.0] - 2026-12-17
+
+### Adicionado
+
+- **Busca mais flexível em todo o app** (Estoque, PDV, Histórico, compras, combos, serviços, Divulgações): ignora acentos, "ç", hífen e pontuação ("audio" acha "Áudio", "usbc" acha "USB-C"); as palavras valem em qualquer ordem e em qualquer campo (nome, marca, código e **categoria**); o resultado mais provável vem primeiro. Quando nada é encontrado, aceita **um erro de digitação ou o plural** ("carregdor", "cabos") e mostra esses resultados normalmente. O código de barras continua exato, e no PDV o Enter não coloca sozinho um produto achado só pela aproximação (escolha na lista).
+- **Novo motivo de saída: "Incorporado à loja"**, para quando a loja fica com unidades do estoque para uso próprio. Sem preço nem forma de pagamento; campo opcional "Para que vai ser usado".
+  - Lança sozinha uma **despesa avulsa em Finanças** com o custo das unidades (o mesmo custo que o lucro usa). A despesa acompanha a saída: muda junto quando a saída é editada e some quando ela é excluída. Na lista de Despesas aparece com a etiqueta "Incorporado" e o botão "Ver no estoque".
+  - Entra no **Resultado do mês** (linha "Incorporado à loja (do estoque)"), mas **não** na Sobra de caixa: o dinheiro já tinha saído na compra (Aquisições).
+- **Notificação de venda**: tocar nela abre o Histórico no dia da venda, com a venda piscando. Se a venda ainda não sincronizou no aparelho, o app tenta de novo por alguns segundos.
+
+### Alterado
+
+- **Painel do Produto sem a aba "Registrar"**: as abas ficam Dados, Estoque, Movimentações e Fornecedores. A aba **Movimentações** (que agora aparece sempre) ganhou os botões **"+ Registrar entrada (compra)"** e **"− Registrar saída (baixa)"**.
+- **"Registrar entrada" virou atalho da Nova compra em lote** em todo lugar (Painel do Produto, ações rápidas e "+ Entrada" do sino): abre a compra em lote com o produto no item 1, o último custo e o último fornecedor; dá para acrescentar outros itens. Quando o custo digitado é diferente da última compra, aparece embaixo do campo "Última compra: R$ …". Saíram as janelas "Registrar entrada" e "Confirmar entrada" (duas janelas a menos).
+- **Métricas → Produtos parados em tabela**: colunas Produto · Última venda · Dias corridos · Valor de venda parado · Ações (**Divulgar**: põe o produto nas Divulgações da tela do cliente; "Na divulgação" tira). Ordem por gravidade: **nunca vendidos primeiro**, depois os com mais tempo parado. O total do card passa a ser o valor de venda parado (o custo fica no mouse). No celular, as linhas ficam empilhadas.
+- **Log de alterações**: a venda mostra os itens vendidos ("2× Cabo USB-C, Fone A · Espécie"; combo com os itens entre parênteses); troca mostra o que foi devolvido e o que foi levado; "Venda editada" também lista os itens. Acima de 300 caracteres, termina em "… e mais N itens". O **"ver"** abre o Histórico no dia da venda com ela **piscando**.
+- **Destaque padrão nos atalhos entre telas**: o que se abre pisca duas vezes em amarelo — Histórico → venda original e → movimentação no Painel, log → venda, notificação → venda, Métricas → Finanças (A receber), notificação de Pix → Pix recebidos (o bloco pisca) e despesa "Incorporado" → movimentação no estoque.
+- **Histórico (PC e tablet)**: no rodapé do período, o "Saldo do período" fica numa linha própria, à direita, logo abaixo das Saídas.
+
+---
+
 ## [2.31.0] - 2026-12-14
 
 ### Adicionado

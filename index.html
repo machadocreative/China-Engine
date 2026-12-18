@@ -537,8 +537,8 @@
     </div>
     <div class="modal-corpo">
       <div class="acoes-rapidas">
-        <button class="btn btn-amarelo" onclick="acaoEntrada()">Registrar entrada</button>
-        <button class="btn btn-escuro" onclick="acaoSaida()">Registrar saída</button>
+        <button class="btn btn-amarelo" onclick="acaoEntrada()">Registrar entrada (compra)</button>
+        <button class="btn btn-escuro" onclick="acaoSaida()">Registrar saída (baixa)</button>
         <button class="btn btn-claro" onclick="acaoEditar()">Editar informações do produto</button>
         <button class="btn btn-claro" onclick="acaoDuplicar()">Duplicar registro</button>
         <button class="btn btn-claro" id="btnAcaoArquivar" onclick="acaoArquivar()">Arquivar produto</button>
@@ -547,18 +547,7 @@
   </div>
 </div>
 
-<!-- ===== Modal: registrar entrada (avulso) ===== -->
-<div class="overlay" id="modalRegEntrada">
-  <div class="modal" style="max-width:420px">
-    <div class="modal-cabecalho">
-      <h2 id="tituloRegEntrada">Produto</h2>
-      <button class="fechar" onclick="fecharModal('modalRegEntrada')">&times;</button>
-    </div>
-    <div class="modal-corpo" id="corpoRegEntrada"></div>
-  </div>
-</div>
-
-<!-- ===== Modal: registrar saída (avulso) ===== -->
+<!-- ===== Modal: registrar saída (ações rápidas e Painel do Produto → Movimentações) ===== -->
 <div class="overlay" id="modalRegSaida">
   <div class="modal" style="max-width:420px">
     <div class="modal-cabecalho">
@@ -1124,17 +1113,6 @@
       <button class="fechar" onclick="fecharModal('modalMov')">&times;</button>
     </div>
     <div class="modal-corpo" id="corpoMov"></div>
-  </div>
-</div>
-
-<!-- ===== Modal: confirmar entrada (lembrete de custo) ===== -->
-<div class="overlay" id="modalEntrada">
-  <div class="modal" style="max-width:460px">
-    <div class="modal-cabecalho">
-      <h2>Confirmar entrada</h2>
-      <button class="fechar" onclick="fecharModal('modalEntrada')">&times;</button>
-    </div>
-    <div class="modal-corpo" id="corpoEntrada"></div>
   </div>
 </div>
 

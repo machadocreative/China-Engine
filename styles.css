@@ -2663,3 +2663,59 @@ body.fl-aberto .fl-painel{transform:none;visibility:visible;transition:transform
 @media(min-width:621px){ .fl-fundo,.fl-painel{display:none} }
 .fl-cab .fechar{background:none;border:none;font-size:28px;color:var(--texto-sec);line-height:1;width:40px;height:40px;margin-right:-10px}
 .fl-corpo .hx-chip-wrap > .hx-chip-btn{max-width:none;white-space:normal;text-align:left}
+
+/* ===== 2.32.0 ===== */
+/* Histórico (PC e tablet): o saldo do período fica numa linha própria, à direita, logo abaixo das Saídas */
+@media(min-width:621px){
+  .hx-rodape .hx-rod-saldo{flex-basis:100%;justify-content:flex-end}
+}
+/* Compra em lote: aviso de custo diferente da última compra (2.32.0) */
+.lc-ult{display:block;font-size:14px;color:#8A6D00;margin-top:4px}
+.lc-ult[hidden]{display:none}
+/* Painel do Produto → Movimentações: botões de registrar (a aba "Registrar" saiu) */
+.pp-mov-acoes{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.pp-mov-acoes .btn{flex:1 1 200px}
+.fz-tag-inc{font-style:normal;font-size:14px;font-weight:700;background:#ECE7FA;color:#5A3FB0;padding:1px 8px;border-radius:999px;margin-left:6px;vertical-align:1px}
+/* Métricas → Produtos parados em tabela (2.32.0) */
+.ds-pt{border:1px solid var(--borda)}
+.ds-pt-cab,.ds-pt-linha{display:grid;grid-template-columns:minmax(0,2.4fr) 1.1fr .9fr 1.3fr 1fr;gap:12px;align-items:center;padding:10px 14px}
+.ds-pt.sem-acoes .ds-pt-cab,.ds-pt.sem-acoes .ds-pt-linha{grid-template-columns:minmax(0,2.4fr) 1.1fr .9fr 1.3fr}
+.ds-pt-cab{background:var(--preto);color:#fff;font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.4px}
+.ds-pt-cab .num,.ds-pt-linha .num{text-align:right}
+.ds-pt-linha{border-top:1px solid var(--borda);font-size:15px}
+.ds-pt-linha:hover{background:#FBFAF6}
+.ds-pt-nome{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.ds-pt-nome[role=button]{cursor:pointer}
+.ds-pt-nome[role=button]:hover{text-decoration:underline}
+.ds-pt-nome small,.ds-pt-valor small{display:block;font-weight:400;font-size:14px;color:var(--texto-sec)}
+.ds-pt-valor b,.ds-pt-dias b{font-family:var(--corpo);font-weight:700}
+.ds-pt-valor[data-tip]{cursor:help}
+.ds-pt-nunca{display:inline-block;font-size:14px;font-weight:700;background:#FDECEA;color:var(--vermelho);padding:1px 9px;border-radius:999px}
+.ds-pt-acoes .btn.ativo{color:var(--verde);border-color:var(--verde)}
+.so-celular-pt{display:none}
+.ds-total[data-tip]{cursor:help}
+@media(max-width:620px){
+  .ds-pt{border:none}
+  .ds-pt-cab{display:none}
+  .ds-pt-linha,.ds-pt.sem-acoes .ds-pt-linha{grid-template-columns:1fr auto;gap:4px 10px;padding:12px 2px}
+  .ds-pt-nome{grid-column:1 / -1}
+  .ds-pt-ult{color:var(--texto-sec);font-size:14px}
+  .ds-pt-dias{text-align:right}
+  .so-celular-pt{display:inline}
+  .ds-pt-valor{grid-column:1;text-align:left !important}
+  .ds-pt-acoes{grid-column:2;grid-row:3}
+}
+/* Destaque padrão dos atalhos entre telas (2.32.0): pisca duas vezes em amarelo e apaga */
+.destaque{animation:destaque-pisca 2.6s ease-out}
+@keyframes destaque-pisca{
+  0%,12%{background:var(--amarelo)} 22%{background:transparent} 34%,46%{background:var(--amarelo)} 56%{background:var(--amarelo-claro)} 100%{background:transparent}
+}
+.destaque-bloco{animation:destaque-bloco 2.6s ease-out}
+@keyframes destaque-bloco{
+  0%,12%{box-shadow:0 0 0 4px var(--amarelo)} 22%{box-shadow:0 0 0 0 rgba(247,198,0,0)} 34%,46%{box-shadow:0 0 0 4px var(--amarelo)} 100%{box-shadow:0 0 0 0 rgba(247,198,0,0)}
+}
+@media (prefers-reduced-motion: reduce){
+  .destaque{animation:destaque-calmo 2.6s ease-out}
+  .destaque-bloco{animation:none;box-shadow:0 0 0 4px var(--amarelo)}
+  @keyframes destaque-calmo{0%,60%{background:var(--amarelo-claro)}100%{background:transparent}}
+}
