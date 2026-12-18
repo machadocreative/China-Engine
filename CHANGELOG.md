@@ -46,6 +46,14 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 
 ---
 
+## [2.32.1] - 2026-12-17
+
+### Corrigido
+
+- **Setas do teclado nas listas de resultados das buscas** (PDV, compra em lote, combo, editar venda, troca, Divulgações e serviço avulso): ↓ e ↑ marcam um resultado e Enter escolhe o marcado. Sem nada marcado, o Enter continua como antes (código de barras, resultado único).
+
+---
+
 ## [2.32.0] - 2026-12-17
 
 ### Adicionado

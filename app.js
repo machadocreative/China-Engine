@@ -1,7 +1,7 @@
 /* =========================================================
    CONFIGURAÇÃO
    ========================================================= */
-const VERSAO = '2.32.0';
+const VERSAO = '2.32.1';
 const CHAVE = 'chinatown_estoque_v1';
 
 /* Senha do gerente para alterar preço (na saída e na edição do produto).
@@ -9130,6 +9130,32 @@ new MutationObserver(lista=>lista.forEach(m=>m.addedNodes.forEach(n=>{ if(n.node
   .observe(document.body, { childList:true, subtree:true });
 definirMascara(document.getElementById('dcValor'), 'moeda');
 definirMascara(document.getElementById('pmValor'), 'pct');
+
+/* 2.32.1: setas do teclado nas listas de resultados das buscas (PDV, compra, combo, editar venda, troca, Divulgações…).
+   ↓/↑ marcam um resultado; Enter escolhe o marcado (sem item marcado, o Enter faz o que já fazia). */
+const KB_LISTAS = '.pdv-resultados, .cb-sugestoes, .lc-resultados, .av-sugestoes';
+const KB_ITENS = '.pdv-res:not(.vazio), .av-sug:not(.vazio), .lc-res-item';
+document.addEventListener('keydown', e=>{
+  const inp = e.target;
+  if(!inp || inp.tagName!=='INPUT' || !['ArrowDown','ArrowUp','Enter'].includes(e.key)) return;
+  const caixa = inp.closest('.campo-busca, .pdv-busca, .campo'), lista = caixa && caixa.querySelector(KB_LISTAS);
+  if(!lista || lista.offsetParent===null) return;
+  const itens = [...lista.querySelectorAll(KB_ITENS)];
+  if(!itens.length) return;
+  const atual = itens.findIndex(x=>x.classList.contains('kb-ativo'));
+  if(e.key==='Enter'){
+    if(atual<0) return;
+    e.preventDefault(); e.stopPropagation();
+    const it = itens[atual];
+    it.dispatchEvent(new MouseEvent('mousedown', { bubbles:true, cancelable:true }));
+    if(it.isConnected) it.click();
+    return;
+  }
+  e.preventDefault(); e.stopPropagation();
+  const prox = e.key==='ArrowDown' ? (atual+1) % itens.length : (atual<=0 ? itens.length-1 : atual-1);
+  itens.forEach((x,i)=>x.classList.toggle('kb-ativo', i===prox));
+  itens[prox].scrollIntoView({ block:'nearest' });
+}, true);
 
 /* ===== Início ===== */
 document.getElementById('versao').textContent = VERSAO;   // a versão aparece só em Configurações

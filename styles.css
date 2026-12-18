@@ -2719,3 +2719,5 @@ body.fl-aberto .fl-painel{transform:none;visibility:visible;transition:transform
   .destaque-bloco{animation:none;box-shadow:0 0 0 4px var(--amarelo)}
   @keyframes destaque-calmo{0%,60%{background:var(--amarelo-claro)}100%{background:transparent}}
 }
+/* 2.32.1: resultado marcado pelas setas do teclado */
+.pdv-res.kb-ativo,.av-sug.kb-ativo,.lc-res-item.kb-ativo{background:var(--amarelo-claro);box-shadow:inset 3px 0 0 var(--amarelo)}
