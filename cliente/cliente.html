@@ -145,6 +145,7 @@ main{flex:1;min-height:0;display:flex;padding:3vh 3vw;gap:2.4vw}
 .cl-item-t{text-align:right;font-weight:700;white-space:nowrap}
 /* 2.20.0: combo/kit — cabeçalho amarelo e itens recuados logo abaixo, como no PDV */
 .cl-item.cl-combo{background:#FFF3BF}
+:where(.cl-itens-lista > .cl-item:nth-child(even)){background:#F6F4EE}   /* 2.33.0: cores alternadas (o último item, verde, e o combo continuam por cima) */
 .cl-item-nome em.cl-tag-combo{background:#1A1A17;color:#F7C600}
 .cl-item-t small{display:block;font-size:.8em;font-weight:600;color:var(--verde,#2E7D32)}
 .cl-item.cl-sub{padding-left:calc(1.6vw + 22px);position:relative;font-size:.94em}
@@ -283,6 +284,7 @@ function desenhar(d){
         <h1>Obrigado pela <span>compra!</span></h1>
         ${d.concluida.troca ? (d.concluida.troco>0 ? `<p>Troco: <b>${fmt(d.concluida.troco)}</b> · ${esc(d.concluida.pagamento)}</p>` : `<p>Crédito usado: <b>${fmt(d.concluida.credito)}</b>${d.concluida.total>0 ? ` · Total pago: <b>${fmt(d.concluida.total)}</b>` : ''}</p>`)
           : `<p>Total pago: <b>${fmt(d.concluida.total)}</b> · ${esc(d.concluida.pagamento)}</p>`}
+        ${d.concluida.recebido>0 ? `<p class="cl-troco-esp">Recebido: <b>${fmt(d.concluida.recebido)}</b> · Troco: <b>${fmt(d.concluida.trocoEspecie||0)}</b></p>` : ''}
         <p>Volte sempre!</p>
       </div>
       ${blocoInsta('Siga a gente no Instagram')}

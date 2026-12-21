@@ -46,6 +46,42 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 
 ---
 
+## [2.33.0] - 2026-12-21
+
+### Adicionado
+
+- **Troco no pagamento em espécie**: na janela Finalizar venda, quando a forma é Espécie (ou uma das duas formas é Espécie), aparece a caixinha **"Troco"**. Marcada, o caixa digita o valor recebido em espécie e o PDV mostra o troco na hora, com o valor recebido em destaque.
+  - Se o valor recebido for menor que a parte em espécie, a venda não é finalizada e aparece um aviso.
+  - O valor recebido e o troco ficam gravados na venda e aparecem no visor do PDV, na tela do cliente ("Recebido · Troco"), na notificação de venda, no detalhe da venda nas Métricas, no Histórico (ao passar o mouse na forma de pagamento), no Excel e no log.
+  - A Editar venda mostra o troco e permite corrigir ou tirar.
+  - O troco não muda o valor da venda nem as Métricas. Serve de base para um futuro módulo de abertura e fechamento de caixa.
+- **Produto avulso com categoria**: a janela do produto avulso (PDV, combo e ⊕ do Histórico) ganhou o campo opcional **"Categoria"**. Com categoria, o item conta nela nas Métricas e no Histórico (coluna e filtro).
+  - No Histórico, o item ganha a etiqueta amarela **"Avulso"** ao lado do nome, a mesma do PDV.
+  - Sem categoria, continua como "Produto avulso", como antes, e as vendas antigas não mudam.
+  - Na Editar venda, o tipo e a categoria ficam num campo só ("Produto avulso · Games"), sem aumentar a linha.
+  - Na linha do PDV, a categoria aparece ao passar o mouse.
+  - Serviços avulsos continuam em "Serviços". Promoções não valem para avulsos, mesmo quando a promoção é da categoria escolhida.
+- **Filtro "Produto avulso"** no Tipo do Histórico: mostra só as vendas de produtos avulsos. Combina com os outros filtros e com o saldo do rodapé.
+- **Resumo diário automático no Telegram**, só para o gerente.
+  - Todo dia às **22h** (horário de Brasília), um robô da loja envia o mesmo texto do "Copiar" do dia no Histórico, completo e sem os filtros da tela.
+  - Às **6h**, se o dia mudou depois do envio (venda depois das 22h ou correção, também 2 dias para trás), o robô **edita a mensagem** e avisa com uma resposta curta: "Resumo de DD/MM atualizado".
+  - Em Sistema, o bloco **"Resumo diário no Telegram"** (só o Gerente) mostra a situação e os últimos envios, e tem os botões "Escolher quem recebe" (quem tocou em "Iniciar" na conversa com o robô), "Enviar teste" e "Enviar resumo de hoje agora", além do passo a passo para ligar.
+  - A chave do robô fica só no Cloudflare (segredo `TELEGRAM_TOKEN`). Precisa publicar o `sync-worker.js` novo e ligar os Cron Triggers `0 1 * * *` e `0 9 * * *`.
+- **Explicações ao passar o mouse** (no toque, ao tocar) em Lucro bruto, Custo das mercadorias vendidas, Resultado do mês, Sobra de caixa, Aquisições e Saldo do dia/período. Cada uma diz o que o número desconta, para não somar duas vezes a mesma compra (lucro × dinheiro).
+
+### Alterado
+
+- **Cores alternadas nas linhas**: Estoque, Serviços, Histórico, Painel do Produto (Movimentações), Produtos parados, lista do fornecedor, Log de alterações, lista do PDV e tela do cliente.
+  - No Histórico, cada venda é uma faixa. A venda de vários itens continua na caixinha dela, com o contorno, e alterna o fundo como as outras: duas vendas de vários itens seguidas ficam com cores diferentes. A alternância recomeça em cada dia.
+  - O amarelo ao passar o mouse, as linhas que piscam e as linhas com cor própria (último item do PDV, combo, arquivado) continuam por cima.
+- **Histórico: o cabeçalho da venda e da compra de vários itens não mostra mais "Editar venda" / "Editar compra"**. Tocar em qualquer parte continua abrindo a edição. A troca mantém o aviso "Desfazer troca".
+
+### Corrigido
+
+- **Editar venda no celular**: o preço (ex.: R$ 120,00) aparecia cortado no campo estreito.
+
+---
+
 ## [2.32.1] - 2026-12-17
 
 ### Corrigido
@@ -1361,7 +1397,6 @@ Primeira versão estável do China Engine. A numeração passa para a série 1.x
 ### Removido
 
 - O asterisco (*) e a nota "Entrada antiga, atribuída ao fornecedor principal" da aba Fornecedores.
-
 ---
 
 ## [0.8.1] - 2026-11-07

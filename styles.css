@@ -2721,3 +2721,60 @@ body.fl-aberto .fl-painel{transform:none;visibility:visible;transition:transform
 }
 /* 2.32.1: resultado marcado pelas setas do teclado */
 .pdv-res.kb-ativo,.av-sug.kb-ativo,.lc-res-item.kb-ativo{background:var(--amarelo-claro);box-shadow:inset 3px 0 0 var(--amarelo)}
+
+/* ===================== 2.33.0 ===================== */
+/* Troco no pagamento em espécie (Finalizar venda e Editar venda) */
+.fin-troco{margin-top:14px;padding:12px 14px;border:1px solid var(--borda);border-radius:12px;background:#fff}
+.fin-troco-chk{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;cursor:pointer;width:max-content}
+.fin-troco-chk input{width:20px;height:20px;margin:0;accent-color:var(--preto)}
+.fin-troco-campos{margin-top:10px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:end}
+.fin-troco-campos .campo{margin:0}
+.fin-troco-res{display:flex;flex-direction:column;justify-content:center;min-height:48px;padding:6px 12px;border-radius:10px;background:var(--bg,#F3F0E9);font-size:14px;color:var(--texto-sec)}
+.fin-troco-res b{font-family:var(--display,inherit);font-size:24px;line-height:1.1;color:var(--texto)}
+.fin-troco-res.ok{background:#E8F3E8}
+.fin-troco-res.ok b{color:var(--verde)}
+.fin-troco-res.erro{background:#FDECEA;color:var(--vermelho);font-weight:600}
+@media(max-width:480px){ .fin-troco-campos{grid-template-columns:1fr} }
+.pdv-msg .pdv-troco-esp{display:inline-block;margin-top:4px;padding:6px 14px;border-radius:10px;background:#fff;border:1px solid var(--borda);color:var(--texto)}
+.pdv-msg .pdv-troco-esp b{color:var(--verde)}
+
+/* Cores alternadas nas listas e tabelas ("zebrado"). Regras com :where() (peso zero): hover, destaques, linha atual,
+   combos, arquivados e outras linhas com cor própria continuam por cima. */
+:root{--zebra:#F6F4EE}
+:where(.es-lista > .linha:nth-child(even of .linha)){background:var(--zebra)}
+:where(.pp-movs .hx-dia > .pp-linha:nth-child(even of .pp-linha)){background:var(--zebra)}
+:where(.ds-pt > .ds-pt-linha:nth-child(even of .ds-pt-linha)){background:var(--zebra)}
+:where(.fn-tab > .fn-tr:not(.fn-th):nth-child(even of .fn-tr:not(.fn-th))){background:var(--zebra)}
+.log-tabela tbody tr:nth-child(even):not(.log-seguranca) td{background:var(--zebra)}
+:where(#pdvLista > .pdv-item:nth-child(even of .pdv-item:not(.pdv-dev-cab):not(.pdv-combo-cab))){background:var(--zebra)}
+/* Histórico: cada venda é uma faixa (a classe vem do JS, que conta a venda de vários itens como uma faixa só).
+   A caixinha da venda de vários itens mantém o contorno e alterna o fundo; os itens dentro dela seguem a caixinha. */
+.hx-dia > .hx-grupo{background:#fff}
+.hx-dia > .hx-grupo.zb{background:var(--zebra)}
+:where(.hx-dia > .zb){background:var(--zebra)}
+.hx-dia > .hx-linha.zb{border-radius:0}
+
+/* Produto avulso com categoria */
+.av-cat-campo select{width:100%}
+.av-cat-campo .dica{display:block;margin-top:6px;font-size:14px;color:var(--texto-sec)}
+.hx-prod .hx-av-tag{margin-left:8px;vertical-align:1px}
+/* Editar venda no celular: o valor (ex.: "120,00") cabia cortado no campo estreito */
+@media(max-width:560px){ .ev-linha input.campo-moeda{padding-left:30px !important;padding-right:6px;background-position:7px center !important} }
+
+/* Explicação ao passar o mouse (Lucro, Custo, Resultado, Caixa, Aquisições, Saldo) */
+.fz-l-tip,.hx-rod-saldo[data-tip]{cursor:help}
+.fz-l-tip:hover .ds-tile-i{opacity:1}
+
+/* Resumo diário no Telegram (Sistema) */
+.tg-ultimos{list-style:none;margin:10px 0 0;padding:0;font-size:14px;color:var(--texto-sec)}
+.tg-ultimos li{padding:4px 0;border-top:1px solid var(--borda)}
+.tg-ultimos li:first-child{border-top:none}
+.tg-ultimos b{color:var(--texto)}
+.tg-conversas{list-style:none;margin:12px 0 0;padding:0;border:1px solid var(--borda)}
+.tg-conversas li{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-top:1px solid var(--borda);font-size:15px}
+.tg-conversas li:first-child{border-top:none}
+.tg-conversas small{color:var(--texto-sec);font-size:14px}
+.tg-passos{margin-top:12px;font-size:14px;color:var(--texto-sec)}
+.tg-passos summary{cursor:pointer;font-weight:700;color:var(--texto)}
+.tg-passos ol{margin:8px 0 0 20px;display:flex;flex-direction:column;gap:6px}
+.tg-passos b{color:var(--texto)}

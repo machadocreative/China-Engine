@@ -447,6 +447,12 @@
       <button class="btn btn-claro" onclick="dispositivosRender(true)">Atualizar lista</button>
     </div>
   </div>
+  <!-- 2.33.0: resumo diário automático no Telegram (só o Gerente configura; só o gerente recebe) -->
+  <div class="cfg-bloco so-gerente so-topo">
+    <div class="cfg-cab"><h3>Resumo diário no Telegram</h3>
+      <small>Todo dia às 22h, o robô manda ao gerente o mesmo texto do “Copiar” do dia no Histórico. Se o dia mudar depois (venda depois das 22h ou correção), às 6h ele atualiza a mensagem e avisa. A chave do robô fica só no Cloudflare.</small></div>
+    <div id="cfgTelegram"></div>
+  </div>
   <div class="cfg-bloco">
     <div class="cfg-cab"><h3>Sincronização na nuvem e Backup</h3>
       <small>A sincronização mantém os dados iguais em todos os aparelhos da loja, pelo seu Cloudflare, e guarda uma cópia de cada dia. O backup é um arquivo com estoque, histórico e financeiro: baixe com frequência.</small></div>
@@ -599,6 +605,10 @@
           onkeydown="if(event.key==='Escape')avulsaFecharSugestoes()">
         <div class="av-sugestoes" id="avSugestoes"></div>
       </div>
+      <!-- 2.33.0: categoria do produto avulso (opcional) -->
+      <div class="campo av-cat-campo" id="avCatCampo" hidden><label for="avCat">Categoria (opcional)</label>
+        <select id="avCat"></select>
+        <small class="dica">Conta nesta categoria nas Métricas e no Histórico. Não mexe no estoque.</small></div>
       <div class="linha-campos av-linha">
         <div class="campo"><label>Quantidade</label><input type="number" id="avQtd" min="1" step="1" value="1" inputmode="numeric" oninput="avulsaTotais()"></div>
         <div class="campo"><label>Valor por unidade (R$)</label><input type="number" id="avValor" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="avulsaTotais()"></div>
@@ -813,6 +823,15 @@
         </div>
       </div>
       <div class="campo pag-outro-campo" id="evOutroCampo" hidden><label>Qual forma de pagamento?</label><input type="text" id="evOutro" maxlength="40" placeholder="Ex: transferência, vale, permuta" autocomplete="off"></div>
+      <!-- 2.33.0: troco no pagamento em espécie -->
+      <div class="fin-troco" id="evTrocoBloco" hidden>
+        <label class="fin-troco-chk"><input type="checkbox" id="evTrocoChk" onchange="evTrocoMarcar()"> Troco</label>
+        <div class="fin-troco-campos" id="evTrocoCampos" hidden>
+          <div class="campo"><label for="evRecebido">Valor recebido em espécie</label>
+            <input type="number" id="evRecebido" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="evTrocoTela()"></div>
+          <div class="fin-troco-res" id="evTrocoRes" aria-live="polite"></div>
+        </div>
+      </div>
       <button type="button" class="pdv-fin-dividir" id="evDividirBtn" onclick="evDividir()">Pagar com duas formas de pagamento</button>
       <div class="pdv-fin-resumo" id="evTotais" style="margin-top:16px"></div>
       <div class="campo campo-obs"><label>Observação (opcional)</label>
@@ -958,6 +977,15 @@
         </div>
       </div>
       <div class="campo pag-outro-campo" id="finOutroCampo" hidden><label>Qual forma de pagamento?</label><input type="text" id="finOutro" maxlength="40" placeholder="Ex: transferência, vale, permuta" autocomplete="off"></div>
+      <!-- 2.33.0: troco no pagamento em espécie -->
+      <div class="fin-troco" id="finTrocoBloco" hidden>
+        <label class="fin-troco-chk"><input type="checkbox" id="finTrocoChk" onchange="finTrocoMarcar()"> Troco</label>
+        <div class="fin-troco-campos" id="finTrocoCampos" hidden>
+          <div class="campo"><label for="finRecebido">Valor recebido em espécie</label>
+            <input type="number" id="finRecebido" min="0" step="0.01" placeholder="0,00" inputmode="decimal" oninput="finTrocoTela()" onkeydown="if(event.key==='Enter'){event.preventDefault();pdvConfirmar();}"></div>
+          <div class="fin-troco-res" id="finTrocoRes" aria-live="polite"></div>
+        </div>
+      </div>
       <button type="button" class="pdv-fin-dividir" id="finDividirBtn" onclick="pdvDividir()">Pagar com duas formas de pagamento</button>
       <div class="linha-campos" style="margin-top:14px"><div class="campo"><label>Data da venda</label><input type="date" id="finData"></div><div class="campo"><label>Hora</label><input type="time" id="finHora"></div></div>
       <div class="rodape-modal">

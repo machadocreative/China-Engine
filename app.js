@@ -1,7 +1,7 @@
 /* =========================================================
    CONFIGURAÇÃO
    ========================================================= */
-const VERSAO = '2.32.1';
+const VERSAO = '2.33.0';
 const CHAVE = 'chinatown_estoque_v1';
 
 /* Senha do gerente para alterar preço (na saída e na edição do produto).
@@ -580,6 +580,45 @@ function textoPagamentos(m){
     return m.pagamentos.map(x=>`${nomePagamentoDe(x.id, m)} ${fmtBRL(x.valor)}`).join(' + ');
   return nomePagamentoDe(m && m.pagamento, m);
 }
+/* 2.33.0: troco no pagamento em espécie. A venda guarda o que o cliente entregou (recebidoEspecie) e o troco devolvido
+   (trocoEspecie). Não muda o valor da venda nem as Métricas: serve para conferir a gaveta (base para o futuro caixa).
+   (O "troco" da troca, 2.24.0, é outra coisa: a sobra do crédito devolvida ao cliente.) */
+function trocoTexto(m){ return m && m.recebidoEspecie>0 ? `recebido ${fmtBRL(m.recebidoEspecie)} · troco ${fmtBRL(m.trocoEspecie||0)}` : ''; }
+function trocoSufixo(m){ const t = trocoTexto(m); return t ? ` (${t})` : ''; }
+/* parte da venda paga em espécie */
+function especieDe(pg, total){
+  if(!pg) return 0;
+  if(pg.pagamento==='especie') return cent(total);
+  if(pg.pagamento==='varios') return cent((pg.pagamentos||[]).filter(x=>x.id==='especie').reduce((s,x)=>s+(x.valor||0),0));
+  return 0;
+}
+/* bloco "Troco" das janelas Finalizar venda (pref 'fin') e Editar venda (pref 'ev') */
+function trocoTela(pref, especie){
+  const bloco = document.getElementById(pref+'TrocoBloco'); if(!bloco) return;
+  const vis = especie>0.004, chk = document.getElementById(pref+'TrocoChk');
+  bloco.hidden = !vis;
+  document.getElementById(pref+'TrocoCampos').hidden = !(vis && chk.checked);
+  const res = document.getElementById(pref+'TrocoRes');
+  if(!vis || !chk.checked){ res.innerHTML = ''; return; }
+  const rec = parseFloat(val(pref+'Recebido'));
+  res.className = 'fin-troco-res';
+  if(isNaN(rec) || !rec) res.innerHTML = `<span>Em espécie</span><b>${fmtBRL(especie)}</b>`;
+  else if(rec < especie - 0.004){ res.classList.add('erro'); res.innerHTML = `<span>Valor recebido menor que o total em espécie (${fmtBRL(especie)})</span>`; }
+  else { res.classList.add('ok'); res.innerHTML = `<span>Troco</span><b>${fmtBRL(cent(rec - especie))}</b>`; }
+}
+function trocoMarcar(pref, especie){
+  trocoTela(pref, especie);
+  if(document.getElementById(pref+'TrocoChk').checked) setTimeout(()=>document.getElementById(pref+'Recebido').focus(), 30);
+}
+/* → {} (sem troco) · { recebidoEspecie, trocoEspecie } · null (valor inválido: avisa) */
+function trocoLer(pref, especie){
+  const chk = document.getElementById(pref+'TrocoChk');
+  if(!(especie>0.004) || !chk || !chk.checked) return {};
+  const rec = cent(parseFloat(val(pref+'Recebido')));
+  if(isNaN(rec) || !rec){ toast('Informe o valor recebido em espécie (ou desmarque “Troco”).'); document.getElementById(pref+'Recebido').focus(); return null; }
+  if(rec < especie - 0.004){ toast(`Valor recebido menor que o total em espécie (${fmtBRL(especie)}).`); document.getElementById(pref+'Recebido').focus(); return null; }
+  return { recebidoEspecie:rec, trocoEspecie:cent(rec - especie) };
+}
 /* Partes de uma receita por forma de pagamento: [{id, frac}]. Venda dividida → proporcional ao valor de cada forma. */
 function partesPagamento(m){
   if(m.pagamento==='varios' && Array.isArray(m.pagamentos) && m.pagamentos.length){
@@ -651,7 +690,7 @@ function servicoComoProduto(sid){
 /* Item avulso dentro da venda (2.20.0): produto ou serviço fora do estoque, digitado na hora */
 function avulsoComoProduto(it, i){
   const a = it.av;
-  return { id:'av:'+i, av:true, servico:true, avTipo:a.tipo, nome:a.descricao, marca:'', preco:a.unit, categoria:rotuloTipoAvulsa(a.tipo), custo:a.custo||0, foto:'' };
+  return { id:'av:'+i, av:true, servico:true, avTipo:a.tipo, avCat:a.tipo==='produto' ? a.categoria||'' : '', nome:a.descricao, marca:'', preco:a.unit, categoria:categoriaAvulsa(a), custo:a.custo||0, foto:'' };
 }
 function itemDaVenda(it, i){ return it.av ? avulsoComoProduto(it, i) : it.sid ? servicoComoProduto(it.sid) : prod(it.pid); }
 
@@ -1627,6 +1666,7 @@ function pdvFinalizar(){
   document.getElementById('finSemPagar').hidden = !semPagar;
   document.getElementById('finDividirBtn').hidden = semPagar || (finTroca && finTroca.modo==='troco');
   finPag = finTroca && finTroca.modo==='troco' ? null : pdv.pix ? 'pix' : null; document.getElementById('finOutro').value = ''; pdvRenderPags();   // venda de um Pix recebido: já vem no Pix
+  document.getElementById('finTrocoChk').checked = false; document.getElementById('finRecebido').value = '';   // 2.33.0
   finDividido = false; pdvDividirTela();
   if(semPagar) document.getElementById('finPags').hidden = true;
   document.getElementById('finData').value = hoje();
@@ -1651,13 +1691,26 @@ function pdvDividirTela(){
 function pdvOutroTela(){
   const usaOutro = finDividido ? (val('finPag1')==='outros' || val('finPag2')==='outros') : finPag==='outros';
   outroCampoAtualizar('finOutroCampo', usaOutro);
+  finTrocoTela();
 }
 function pdvDividirResto(){
   const total = finValorAPagar(), v1 = parseFloat(val('finValor1'));
   const el = document.getElementById('finValor2');
   el.textContent = isNaN(v1) ? '—' : (v1>0 && v1<total ? fmtBRL(cent(total-v1)) : 'valor inválido');
   el.classList.toggle('erro', !isNaN(v1) && !(v1>0 && v1<total));
+  finTrocoTela();
 }
+/* 2.33.0: parte em espécie conforme o que está marcado na janela (antes de confirmar) */
+function finEspecieAtual(){
+  if(finTroca && finTroca.modo!=='pagar') return 0;
+  const total = finValorAPagar();
+  if(!finDividido) return finPag==='especie' ? total : 0;
+  const f1 = val('finPag1'), f2 = val('finPag2'), v1 = parseFloat(val('finValor1'));
+  if(f1===f2 || isNaN(v1) || !(v1>0 && v1<total)) return 0;
+  return f1==='especie' ? cent(v1) : f2==='especie' ? cent(total - v1) : 0;
+}
+function finTrocoTela(){ trocoTela('fin', finEspecieAtual()); }
+function finTrocoMarcar(){ trocoMarcar('fin', finEspecieAtual()); }
 /* Valor que o cliente paga agora: o total, ou na troca o que sobra depois do crédito */
 function finValorAPagar(){ const r = pdvResumo(); return finTroca ? r.aPagar : r.total; }
 /* Formas aceitas: na troca com troco, só Espécie ou Pix (2.24.0) */
@@ -1665,17 +1718,18 @@ function finPagamentosLista(){ return finTroca && finTroca.modo==='troco' ? PAGA
 /* Forma(s) de pagamento escolhidas → { pagamento, pagamentos? } ou null (com aviso) */
 function pdvPagamentoEscolhido(total){
   const outro = ()=>{ const t = val('finOutro').trim(); if(!t){ toast('Escreva qual foi a forma de pagamento.'); outroCampoAtualizar('finOutroCampo', true); document.getElementById('finOutro').focus(); } return t.slice(0,40); };
+  const comTroco = r=>{ if(!r) return null; const t = trocoLer('fin', especieDe(r, total)); return t ? { ...r, ...t } : null; };   // 2.33.0
   if(!finDividido){
     if(!finPag){ toast('Escolha a forma de pagamento.'); return null; }
     if(finPag==='outros'){ const t = outro(); if(!t) return null; return { pagamento:'outros', pagamentoOutro:t }; }
-    return { pagamento:finPag };
+    return comTroco({ pagamento:finPag });
   }
   const f1 = val('finPag1'), f2 = val('finPag2'), v1 = cent(parseFloat(val('finValor1')));
   if(f1===f2){ toast('Escolha duas formas de pagamento diferentes.'); return null; }
   if(isNaN(v1) || v1<=0 || v1>=total){ toast(`Informe quanto foi pago em ${nomePagamento(f1)} (entre R$ 0,01 e ${fmtBRL(cent(total-0.01))}).`); document.getElementById('finValor1').focus(); return null; }
   const r = { pagamento:'varios', pagamentos:[{ id:f1, valor:v1 }, { id:f2, valor:cent(total-v1) }] };
   if(f1==='outros' || f2==='outros'){ const t = outro(); if(!t) return null; r.pagamentoOutro = t; }
-  return r;
+  return comTroco(r);
 }
 function pdvRenderPags(){
   document.getElementById('finPags').innerHTML = finPagamentosLista().map((p,i)=>`
@@ -1717,6 +1771,7 @@ function pdvConfirmarTroca(r){
       const partes = pgResto.pagamento==='varios' ? pgResto.pagamentos : [{ id:pgResto.pagamento, valor:r.aPagar }];
       pg = { pagamento:'varios', pagamentos:[{ id:'trocacredito', valor:usado }, ...partes] };
       if(pgResto.pagamentoOutro) pg.pagamentoOutro = pgResto.pagamentoOutro;
+      if(pgResto.recebidoEspecie) Object.assign(pg, { recebidoEspecie:pgResto.recebidoEspecie, trocoEspecie:pgResto.trocoEspecie });   // 2.33.0
     }
   }
   // pagamento das devoluções (estorno): crédito usado na compra e/ou troco devolvido
@@ -1756,7 +1811,7 @@ function pdvGravarVenda(r, pg, troca){
     const liquido = liq/100;
     if(l.p.servico){   // serviço: vira uma movimentação avulsa ligada a esta venda (aparece junto no Histórico)
       const a = l.p.av
-        ? { id:uid(), data, hora, descricao:l.p.nome, tipo:l.p.avTipo, qtd:l.it.qtd, valor:liquido, ...pg, vendaId, ...comboDaLinha(l) }   // item avulso da venda (2.20.0; no combo do gerente, 2.23.0)
+        ? { id:uid(), data, hora, descricao:l.p.nome, tipo:l.p.avTipo, ...(l.p.avCat ? { categoria:l.p.avCat } : {}), qtd:l.it.qtd, valor:liquido, ...pg, vendaId, ...comboDaLinha(l) }   // item avulso da venda (2.20.0; no combo do gerente, 2.23.0; categoria 2.33.0)
         : { id:uid(), data, hora, descricao:l.p.nome, tipo:'servico', qtd:l.it.qtd, valor:liquido, ...pg, vendaId, servicoId:l.p.sid, ...comboDaLinha(l) };
       if(l.p.custo>0) a.custo = cent(l.p.custo*l.it.qtd);
       if(liquido < l.bruto - 0.004){ a.precoCheio = l.unit; a.desconto = cent(l.bruto - liquido); }
@@ -1796,10 +1851,10 @@ function pdvGravarVenda(r, pg, troca){
   if(pixDaVenda) pixResolver(pixDaVenda.id, 'registrado', vendaId);
   if(troca){
     const devs = r.dev.map(x=>(x.d.qtd>1 ? x.d.qtd+'× ' : '')+x.p.nome), levou = logItensVenda(r.linhas, r.ajustes);
-    const resto = ` · crédito ${brl(r.credito)}${r.linhas.length ? ` · compra nova ${brl(r.total)}` : ''}${r.troco>0 ? ` · troco ${brl(r.troco)} (${nomePagamento(troca.trocoForma)})` : r.aPagar>0 ? ` · pago ${brl(r.aPagar)}` : ''}`;
+    const resto = ` · crédito ${brl(r.credito)}${r.linhas.length ? ` · compra nova ${brl(r.total)}` : ''}${r.troco>0 ? ` · troco ${brl(r.troco)} (${nomePagamento(troca.trocoForma)})` : r.aPagar>0 ? ` · pago ${brl(r.aPagar)}${trocoSufixo(pg)}` : ''}`;
     registrarLog('venda', r.linhas.length ? 'Troca' : 'Devolução', logLista(['Devolveu: '+devs.join(', ')].concat(levou.length ? ['Levou: '+levou.join(', ')] : []), resto), feita.total, vendaId);
   }
-  else registrarLog('venda', 'Venda', logLista(logItensVenda(r.linhas, r.ajustes), ` · ${textoPagamentos(feita)}`), feita.total, vendaId);
+  else registrarLog('venda', 'Venda', logLista(logItensVenda(r.linhas, r.ajustes), ` · ${textoPagamentos(feita)}${trocoSufixo(feita)}`), feita.total, vendaId);
 }
 
 /* 2.32.0: o log da venda leva os itens ("2× Cabo USB-C, Fone A"); o Worker guarda até 300 caracteres */
@@ -1837,6 +1892,13 @@ function aplicarObs(ref, texto){
   (estado.avulsas||[]).forEach(a=>{ if(alvo(a)) muda(a); });
 }
 function rotuloTipoAvulsa(t){ return t==='produto' ? 'Produto avulso' : t==='combo' ? 'Combo' : 'Serviço'; }
+/* 2.33.0: produto avulso pode ter categoria (Métricas e Histórico usam a real). Sem categoria: "Produto avulso", como antes.
+   Serviço avulso continua "Serviço". Promoções não valem para avulsos (o preço é digitado na hora). */
+function categoriaAvulsa(a){ return a && a.tipo==='produto' && a.categoria ? a.categoria : rotuloTipoAvulsa(a && a.tipo); }
+function avulsaCategoriaOpcoes(sel){
+  return `<option value="">Sem categoria (Produtos avulsos)</option>` + estado.categorias.map(c=>`<option value="${escapar(c)}"${c===sel?' selected':''}>${escapar(c)}</option>`).join('')
+    + (sel && !estado.categorias.includes(sel) ? `<option value="${escapar(sel)}" selected>${escapar(sel)}</option>` : '');
+}
 function abrirAvulsa(id, naVenda, destino){
   const a = id ? (estado.avulsas||[]).find(x=>x.id===id) : null;
   avEditando = a ? a.id : null;
@@ -1862,6 +1924,7 @@ function abrirAvulsa(id, naVenda, destino){
   document.getElementById('avCusto').value = a && a.custo>0 ? cent(a.custo/q) : '';
   avulsaCusto();
   avulsaFecharSugestoes();
+  document.getElementById('avCat').innerHTML = avulsaCategoriaOpcoes(a && a.tipo==='produto' ? a.categoria||'' : '');   // 2.33.0
   avulsaTipo(a ? a.tipo : naVenda==='produto' ? 'produto' : 'servico');
   avPagSel = a ? (a.pagamento||null) : null;
   document.getElementById('avOutro').value = a && a.pagamentoOutro || '';
@@ -1902,6 +1965,7 @@ function avulsaTipo(t){
   if(t!=='servico') avulsaFecharSugestoes();
   document.getElementById('avTipoServico').classList.toggle('ativo', t==='servico');
   document.getElementById('avTipoProduto').classList.toggle('ativo', t==='produto');
+  document.getElementById('avCatCampo').hidden = t!=='produto';   // 2.33.0: categoria só para produto avulso
 }
 let avEditandoPags = null;   // venda dividida (feita no PDV): mostra as duas formas até o usuário escolher outra
 function avulsaRenderPags(){
@@ -1917,10 +1981,11 @@ function salvarAvulsa(){
   if(!qtd || qtd<1){ toast('Informe a quantidade.'); document.getElementById('avQtd').focus(); return; }
   if(isNaN(unit) || unit<=0){ toast('Informe o valor por unidade.'); document.getElementById('avValor').focus(); return; }
   const valor = cent(unit*qtd);
+  const cat = avTipoSel==='produto' ? val('avCat') : '';   // 2.33.0
   const temCusto = document.getElementById('avTemCusto').checked, custo = parseFloat(val('avCusto'));
   if(temCusto && (isNaN(custo) || custo<0)){ toast('Informe o custo, ou desmarque “Houve custo?”.'); document.getElementById('avCusto').focus(); return; }
   if(avNaVenda && avDestino==='combo' && mc){   // 2.23.0: item avulso do combo do gerente
-    const av = { tipo:avTipoSel, descricao, unit:cent(unit) };
+    const av = { tipo:avTipoSel, descricao, unit:cent(unit), ...(cat ? { categoria:cat } : {}) };
     if(temCusto && custo>0) av.custo = cent(custo);
     mc.itens.push({ av, qtd });
     avNaVenda = false; avDestino = 'venda';
@@ -1930,7 +1995,7 @@ function salvarAvulsa(){
   if(avNaVenda){   // entra na venda do PDV; vira movimentação avulsa da venda ao finalizar
     if(!pdv.ativa) pdv = { ...pdvVazio(), ativa:true };
     pdv.consulta = false;
-    const av = { tipo:avTipoSel, descricao, unit:cent(unit) };
+    const av = { tipo:avTipoSel, descricao, unit:cent(unit), ...(cat ? { categoria:cat } : {}) };
     if(temCusto && custo>0) av.custo = cent(custo);
     pdv.itens.push({ av, qtd });
     pdvVisor = { tipo:'avulso', i:pdv.itens.length-1 };
@@ -1944,14 +2009,14 @@ function salvarAvulsa(){
   const avOutro = val('avOutro').trim();
   if(avPagSel==='outros' && !avOutro){ toast('Escreva qual foi a forma de pagamento.'); document.getElementById('avOutro').focus(); return; }
   estado.avulsas = estado.avulsas || [];
-  const dados = { data, descricao, tipo:avTipoSel, qtd, valor, pagamento:avPagSel };   // valor e custo gravados como total
+  const dados = { data, descricao, tipo:avTipoSel, qtd, valor, pagamento:avPagSel, ...(cat ? { categoria:cat } : {}) };   // valor e custo gravados como total
   if(avPagSel==='outros' || (avPagSel==='varios' && avOutro)) dados.pagamentoOutro = avOutro.slice(0,40);
   const horaCampo = val('avHora'); if(horaCampo) dados.hora = horaCampo;
   if(temCusto && custo>0) dados.custo = cent(custo*qtd);
   const obs = val('avObs').trim();
   if(avEditando){
     const a = estado.avulsas.find(x=>x.id===avEditando);
-    if(a){ Object.assign(a, dados); if(!dados.custo) delete a.custo; if(a.pagamento!=='varios') delete a.pagamentos; if(!dados.pagamentoOutro) delete a.pagamentoOutro; aplicarObs(a, obs); }
+    if(a){ Object.assign(a, dados); if(!dados.custo) delete a.custo; if(!dados.categoria) delete a.categoria; if(a.pagamento!=='varios') delete a.pagamentos; if(!dados.pagamentoOutro) delete a.pagamentoOutro; aplicarObs(a, obs); }
     registrarLog('edicao', 'Movimentação avulsa editada', `${dados.descricao} · ${dados.qtd} un.`, dados.valor, a && a.vendaId);
     salvar(); fechar('modalAvulsa'); renderViewAtual();
     toast('Movimentação avulsa atualizada.');
@@ -2098,6 +2163,7 @@ function pdvVisorHtml(){
         <em>${v.troco>0 ? 'Devolva o troco ao cliente' : v.total>0 ? 'Valor pago pelo cliente' : 'Crédito usado na compra nova'}</em>
         <b>${fmtBRL(v.troco>0 ? v.troco : v.total)}</b>
         <span>Crédito de ${fmtBRL(v.credito)} · ${v.devolvidos} un. de volta ao estoque${v.troco>0 ? ' · troco em '+escapar(nomePagamento(v.trocoForma)) : v.total>0 ? ' · '+escapar(textoPagamentos(v)) : ''}</span>
+        ${v.recebidoEspecie>0 ? `<span class="pdv-troco-esp">Recebido ${fmtBRL(v.recebidoEspecie)} · <b>Troco ${fmtBRL(v.trocoEspecie||0)}</b></span>` : ''}
       </div>
     </div>`;
   }
@@ -2109,6 +2175,7 @@ function pdvVisorHtml(){
         <em>Parabéns pela venda!</em>
         <b>${fmtBRL(v.total)}</b>
         <span>${v.unidades} un. em ${v.produtos} produto(s) · ${escapar(textoPagamentos(v))}</span>
+        ${v.recebidoEspecie>0 ? `<span class="pdv-troco-esp">Recebido ${fmtBRL(v.recebidoEspecie)} · <b>Troco ${fmtBRL(v.trocoEspecie||0)}</b></span>` : ''}
         <button type="button" class="pdv-link-ds so-gerente" onclick="mostrarView('desempenho')">Veja como estão as vendas nas Métricas →</button>
       </div>
     </div>`;
@@ -2218,7 +2285,7 @@ function renderPdv(){
     </div>`).join('');
   const vendaHtml = r.linhas.length && r.dev.length ? `<div class="pdv-item pdv-dev-cab pdv-nova-cab"><div class="pdv-item-nome"><span>Compra nova</span></div><div></div><div class="pdv-col-unit"></div><div class="pdv-item-total">${fmtBRL(r.total)}</div><span></span><span></span></div>` : '';
   document.getElementById('pdvLista').innerHTML = (emDev ? devHtml : '') + (r.linhas.length ? vendaHtml + pdvSequencia(r).map(l=>cabCombo(l) + `
-    <div class="pdv-item${l.it.cb?' pdv-item-combo':''}${(pdvVisor.tipo==='produto' && pdvVisor.pid===l.p.id && pdvVisor.modo==='adicionado') || (pdvVisor.tipo==='servico' && l.p.sid===pdvVisor.sid) ? ' atual':''}" title="${escapar(l.p.nome)}${l.p.marca?' · '+escapar(l.p.marca):''}">
+    <div class="pdv-item${l.it.cb?' pdv-item-combo':''}${(pdvVisor.tipo==='produto' && pdvVisor.pid===l.p.id && pdvVisor.modo==='adicionado') || (pdvVisor.tipo==='servico' && l.p.sid===pdvVisor.sid) ? ' atual':''}" title="${escapar(l.p.nome)}${l.p.marca?' · '+escapar(l.p.marca):''}${l.p.av && l.p.avTipo==='produto' ? ' · Produto avulso'+(l.p.avCat?' · '+escapar(l.p.avCat):'') : ''}">
       <div class="pdv-item-nome"><span>${escapar(l.p.nome)}</span>${l.p.av?'<em class="pdv-serv-tag">Avulso</em>':l.p.servico?'<em class="pdv-serv-tag">Serviço</em>':''}${l.promo?`<em class="pdv-promo-tag" title="Promoção: ${escapar(l.promo.titulo)}">${escapar(rotuloPromoCurto(l.promo))}</em>`:''}</div>
       <div class="pdv-qtd">
         <button type="button" onclick="pdvQtd(${l.i},-1)" aria-label="Diminuir">−</button>
@@ -3202,7 +3269,7 @@ function valorMov(m){
 function tagMov(m){
   const r = rotuloMov(m), c = classeMov(m);
   const curto = r;   // "Inventário" já cabe no celular
-  const pag = ehVendaMov(m) && m.pagamento ? `<small class="hx-pag" title="Forma de pagamento: ${escapar(textoPagamentos(m))}">${escapar(m.pagamento==='outros' && m.pagamentoOutro ? m.pagamentoOutro : nomePagamento(m.pagamento, true))}</small>` : '';
+  const pag = ehVendaMov(m) && m.pagamento ? `<small class="hx-pag" title="Forma de pagamento: ${escapar(textoPagamentos(m) + trocoSufixo(m))}">${escapar(m.pagamento==='outros' && m.pagamentoOutro ? m.pagamentoOutro : nomePagamento(m.pagamento, true))}</small>` : '';
   return (curto===r ? `<span class="hx-tag ${c}" title="${escapar(r)}">${escapar(r)}</span>`
     : `<span class="hx-tag ${c}" title="${escapar(r)}"><span class="rot-l">${escapar(r)}</span><span class="rot-c">${escapar(curto)}</span></span>`) + pag;
 }
@@ -3236,7 +3303,7 @@ function hxMultiOpcoes(campo){
   const caixa = nivelAtual()==='caixa';
   if(campo==='tipo') return [
     ['venda','Venda'], ['pendente','Pendente'], ['recebido','Recebido'], ...(caixa ? [] : [['aquisicao','Aquisição'], ['inicial','Inventário']]),
-    ['devolucao','Devolução'], ['outras','Outras saídas'] ];
+    ['devolucao','Devolução'], ['outras','Outras saídas'], ['avulso','Produto avulso'] ];
   if(campo==='cat'){
     const extras = [rotuloTipoAvulsa('servico'), rotuloTipoAvulsa('produto')].filter(c=>!estado.categorias.includes(c));   // 2.25.0: + Produto avulso
     return [...estado.categorias, ...extras].map(c=>[c,c]);
@@ -3504,7 +3571,7 @@ function rodapeItensHtml(r, rotuloSaldo, sempre){
     + (receb>0.004 ? `<span class="hx-pend-rec" title="Pagamentos pendentes recebidos (já somados no saldo)">Pendências <b class="pos">+${fmtBRL(receb)}</b></span>` : '')
     + (pend>0.004 ? `<span class="hx-pend-ab" title="Vendas ainda a receber (não somadas no saldo)">Pendências <b class="pend">${fmtBRL(pend)}</b></span>` : '')
     + (verS ? `<span>Saídas <b class="neg">−${fmtBRL(Math.abs(sai))}</b></span>` : '')
-    + `<span class="hx-rod-saldo">${rotuloSaldo} <b class="${saldo>0?'pos':saldo<0?'neg':''}">${saldo>0?'+':saldo<0?'−':''}${fmtBRL(Math.abs(saldo))}</b></span>`;
+    + `<span class="hx-rod-saldo" ${dsTileTip(explicaTip(rotuloSaldo, 'saldo'))}>${rotuloSaldo} <b class="${saldo>0?'pos':saldo<0?'neg':''}">${saldo>0?'+':saldo<0?'−':''}${fmtBRL(Math.abs(saldo))}</b></span>`;
 }
 /* Rodapé fixo do período (segue os filtros). 2.27.0: recolhe com a setinha (escolha guardada neste aparelho);
    o "olho" só mascara os valores (antes escondia o rodapé inteiro). */
@@ -3530,6 +3597,7 @@ function hxRodapePeriodo(linhas){
   el.innerHTML = `<button type="button" class="hx-rod-tog" onclick="hxRodapeAlternar()" title="Recolher os totais" aria-label="Recolher os totais" aria-expanded="true">${HX_SETA('baixo')}</button>
     <span class="hx-rod-per">${escapar(rotuloPeriodo())}</span>
     ${rodapeItensHtml(r, umDia ? 'Saldo no dia' : 'Saldo do período', true)}`;
+  ligarTooltips(el);   // 2.33.0
   hxFabAcimaDoRodape();
 }
 /* 2.30.0: no celular o ⊕ fica logo acima do rodapé (a altura do rodapé muda com a largura e com Pendências) */
@@ -3573,6 +3641,26 @@ function hxAbrirNoEstoque(pid, mid){
     destacar(document.querySelector(`#corpoMov .hx-linha[data-mid="${CSS.escape(mid)}"]`));
   }, 80);
 }
+/* Todas as linhas do Histórico, sem filtro (2.33.0: separado para o resumo diário do Telegram usar o mesmo texto do "Copiar") */
+function hxLinhasBase(){
+  let linhas = [];
+  estado.produtos.forEach(p=>{
+    p.movimentacoes.forEach(m=>{
+      const v = valorMov(m);
+      linhas.push({ pid:p.id, mid:m.id, m, nome:p.nome, marca:p.marca, categoria:p.categoria,
+                    data:m.data, qtd:m.qtd, v, tipoF:tipoFiltroMov(m), tiposF:tiposFiltroMov(m) });
+    });
+  });
+  (estado.avulsas||[]).forEach(a=>{
+    const m = { ...a, tipo:'avulsa' };
+    const tiposF = tiposFiltroMov(m); if(a.tipo==='produto') tiposF.push('avulso');   // 2.33.0: filtro "Produto avulso"
+    linhas.push({ pid:'', mid:a.id, m, avulsa:true, ajusteCombo:a.tipo==='combo', nome:a.descricao, marca:'', categoria: categoriaAvulsa(a),
+                  avCat: a.tipo==='produto' && !!a.categoria, data:a.data, qtd:a.qtd||1, v:valorMov(m), tipoF:tipoFiltroMov(m), tiposF });
+  });
+  linhas.forEach(fiadoLinhaFn());
+  linhas.push(...linhasRecebimento());
+  return linhas;
+}
 function renderHistorico(){
   flContar();
   const caixa = nivelAtual()==='caixa';
@@ -3594,21 +3682,7 @@ function renderHistorico(){
   document.getElementById('histOrdenar').parentElement.classList.toggle('ativo', val('histOrdenar')!=='data');
   document.getElementById('hxValorBtn').classList.toggle('ativo', temValor);
 
-  let linhas = [];
-  estado.produtos.forEach(p=>{
-    p.movimentacoes.forEach(m=>{
-      const v = valorMov(m);
-      linhas.push({ pid:p.id, mid:m.id, m, nome:p.nome, marca:p.marca, categoria:p.categoria,
-                    data:m.data, qtd:m.qtd, v, tipoF:tipoFiltroMov(m), tiposF:tiposFiltroMov(m) });
-    });
-  });
-  (estado.avulsas||[]).forEach(a=>{
-    const m = { ...a, tipo:'avulsa' };
-    linhas.push({ pid:'', mid:a.id, m, avulsa:true, ajusteCombo:a.tipo==='combo', nome:a.descricao, marca:'', categoria: rotuloTipoAvulsa(a.tipo),
-                  data:a.data, qtd:a.qtd||1, v:valorMov(m), tipoF:tipoFiltroMov(m), tiposF:tiposFiltroMov(m) });
-  });
-  linhas.forEach(fiadoLinhaFn());
-  linhas.push(...linhasRecebimento());
+  let linhas = hxLinhasBase();
 
   linhas = linhas.filter(l=>{
     if(caixa && (l.tipoF==='aquisicao' || l.tipoF==='inicial')) return false;
@@ -3693,7 +3767,7 @@ function renderHistorico(){
     return `
       <div class="hx-linha${noGrupo?' hx-item':''}${editavel?' hx-editavel':''}${l.recebimento?' hx-recebido':''}"${l.recebimento ? ` data-receb="${escapar(l.m.refVenda||'')}" data-rdata="${l.m.dataVenda}" data-rmid="${escapar(l.m.refMid||'')}" title="Toque para ver a venda original"` : ` data-pid="${l.pid}" data-mid="${l.mid}"${l.avulsa?' data-avulsa="1"':''}${l.m.vendaId?` data-venda="${l.m.vendaId}"`:''}${compra?` data-lote="${escapar(l.m.loteId)}"`:''}${editavel?` title="${titulo}"`:''}`}>
         <div class="hx-mov">${noGrupo ? '' : tagMov(l.m) + horaMov(l.m) + copiarHtml(bi)}</div>
-        <div class="hx-prod">${escapar(l.nome)}${l.recebimento ? '<span class="hx-editar hx-ver-orig">Ver venda original</span>' : ''}${avaria ? '<small class="hx-defeito">com defeito</small>' : l.marca?`<small>${escapar(l.marca)}</small>`:''}${obsHtml(obs)}</div>
+        <div class="hx-prod">${escapar(l.nome)}${l.avCat ? '<em class="pdv-serv-tag hx-av-tag">Avulso</em>' : ''}${l.recebimento ? '<span class="hx-editar hx-ver-orig">Ver venda original</span>' : ''}${avaria ? '<small class="hx-defeito">com defeito</small>' : l.marca?`<small>${escapar(l.marca)}</small>`:''}${obsHtml(obs)}</div>
         <div class="col-cat">${l.recebimento ? '<span class="hx-sem">-</span>' : `<span class="cat">${escapar(l.categoria)}</span>`}</div>
         <div class="num col-qtd">${l.recebimento ? '' : l.qtd}</div>
         <div class="num hx-valor ${devNoGrupo ? 'neu' : avaria ? 'neg' : l.v?c:''}">${valor}${l.m.acrescimo>0 ? `<small class="hx-acr">+${fmtBRL(l.m.acrescimo)} acréscimo</small>` : ''}${!noGrupo && l.recebidaEm ? `<small class="hx-rec-em">recebida em ${fmtData(l.recebidaEm).slice(0,5)}</small>` : ''}${l.recebimento ? '' : `<span class="hx-qtd-m">${l.qtd} un.</span>`}</div>
@@ -3752,7 +3826,7 @@ function renderHistorico(){
     return `<div class="hx-grupo">
       <div class="hx-linha hx-grupo-cab${editavel||loteEd?' hx-editavel':''}"${editavel?` data-venda="${m0.vendaId}" title="${troca ? 'Desfazer esta troca' : 'Editar esta venda'}"`:''}${loteEd?` data-lote="${escapar(m0.loteId)}" title="Editar esta compra"`:''}>
         <div class="hx-mov">${troca ? `<span class="hx-tag dev">${devs.length===b.itens.length ? 'Devolução' : 'Troca'}</span>` : tagMov(m0)}${horaMov(m0)}${copiarHtml(bi)}</div>
-        <div class="hx-prod">${ents.length} ${ents.some(e=>e.combo || e.avulsa)?'itens':'produtos'}${editavel?` <span class="hx-editar">${troca ? 'Desfazer troca' : 'Editar venda'}</span>`:''}${loteEd?' <span class="hx-editar">Editar compra</span>':''}${sub?`<small>${sub}</small>`:''}${obsHtml(obsDe(b.itens))}</div>
+        <div class="hx-prod">${ents.length} ${ents.some(e=>e.combo || e.avulsa)?'itens':'produtos'}${editavel && troca ? ' <span class="hx-editar">Desfazer troca</span>' : ''}${sub?`<small>${sub}</small>`:''}${obsHtml(obsDe(b.itens))}</div>
         <div class="col-cat"></div>
         <div class="num col-qtd">${qtd}</div>
         <div class="num hx-valor ${troca ? (total>0?'pos':total<0?'neg':'') : temValor?c:''}">${temValor ? `<b>${total>0?'+':total<0?'−':''}${fmtSem(total)}</b>` : '<span class="hx-sem">—</span>'}${troca ? `<small class="hx-credito">Crédito de ${fmtSem(credito)}${total<0 && trocoF ? ` · troco em ${escapar(nomePagamento(trocoF))}` : ''}</small>` : ''}${(b.itens.find(l=>l.recebidaEm)||{}).recebidaEm ? `<small class="hx-rec-em">recebida em ${fmtData(b.itens.find(l=>l.recebidaEm).recebidaEm).slice(0,5)}</small>` : ''}<span class="hx-qtd-m">${qtd} un.</span></div>
@@ -3780,6 +3854,8 @@ function renderHistorico(){
       </div>
     </div>`;
   }).join('');
+  hxZebrar(cont);
+  ligarTooltips(cont);   // 2.33.0: explicação do "Saldo no dia"
   hxRodapePeriodo(linhas);
   // linha "Recebido": toque mostra a venda original (no dia dela)
   cont.querySelectorAll('.hx-linha[data-receb]').forEach(el=>el.addEventListener('click', ()=>hxIrParaVenda(el.dataset.receb, el.dataset.rdata, el.dataset.rmid)));
@@ -3865,14 +3941,115 @@ function totalCopia(ents, semLucro, rotulo){
   const t = cent(sk('valor')), l = cent(sk('lucro')), c = cent(sk('custo'));
   return `${rotulo}: ${fmtBRL(t)}${semLucro ? '' : ` (${l<0?'−':'+'}${fmtBRL(Math.abs(l))}) [${fmtBRL(c)}]`}`;
 }
+function textoDoDia(data, itens, semLucro, custos){
+  const ents = entradasCopia(itens, custos);
+  const ds = dataDe(data);
+  return { ents, texto: [`Movimentações de ${fmtData(data)} (${SEMANA_EXTENSO[ds.getDay()].toLowerCase()})`, ...ents.map(e=>linhaCopia(e, semLucro)),
+    totalCopia(ents, semLucro, 'Total de vendas')].filter(Boolean).join('\n') };
+}
 function copiarDiaHistoricoTexto(data){
   const itens = hxDias[data] || []; if(!itens.length) return;
   const semLucro = nivelAtual()==='caixa';   // Caixa não vê lucro nem custo
-  const ents = entradasCopia(itens);
-  const ds = dataDe(data);
-  const texto = [`Movimentações de ${fmtData(data)} (${SEMANA_EXTENSO[ds.getDay()].toLowerCase()})`, ...ents.map(e=>linhaCopia(e, semLucro)),
-    totalCopia(ents, semLucro, 'Total de vendas')].filter(Boolean).join('\n');
+  const { ents, texto } = textoDoDia(data, itens, semLucro);
   copiarTexto(texto, `${ents.length} movimentação(ões) de ${fmtData(data)} copiada(s).`);
+}
+
+/* =========================================================
+   RESUMO DIÁRIO NO TELEGRAM (2.33.0)
+   O texto é o mesmo do "Copiar" do dia no Histórico, completo (com lucro e custo) e sem os filtros da tela.
+   A cada sincronização, o aparelho manda ao Worker o texto de hoje e dos 2 dias anteriores, só quando mudou.
+   O Worker envia às 22h (horário de Brasília) só para o gerente e, às 6h, edita a mensagem se o dia mudou depois
+   (venda depois das 22h ou correção), com um aviso curto respondendo à mensagem editada.
+   A chave do robô fica só no Worker (segredo TELEGRAM_TOKEN): nunca no app, no GitHub ou no chat.
+   ========================================================= */
+const RESUMO_CHAVE = 'chinatown_resumo_enviado';
+function resumoTextoDia(data, base, custos){
+  const antes = semMascara; semMascara = true;   // valores reais, mesmo com o "olho" fechado
+  try{
+    const itens = (base || hxLinhasBase()).filter(l=>l.data===data && l.tipoF!=='inicial');   // como a tela sem filtros
+    return itens.length ? textoDoDia(data, itens, false, custos).texto : '';
+  } finally { semMascara = antes; }
+}
+function resumoHash(t){ let h = 5381; for(let i=0;i<t.length;i++) h = ((h<<5) + h + t.charCodeAt(i)) | 0; return t.length + ':' + (h>>>0).toString(36); }
+let resumoTimer = null, resumoEnviando = false;
+function resumoPublicar(){ clearTimeout(resumoTimer); resumoTimer = setTimeout(resumoPublicarAgora, 3000); }
+async function resumoPublicarAgora(){
+  if(resumoEnviando || sandbox.ativo || !Sync.conectado() || nivelAtual()==='consulta') return;
+  let enviados = {}; try{ enviados = JSON.parse(localStorage.getItem(RESUMO_CHAVE)||'{}') || {}; }catch(e){}
+  const base = hxLinhasBase(), custos = custosFIFO();
+  const dias = [0,1,2].map(n=>{ const d = dataDe(hoje()); d.setDate(d.getDate()-n); return isoDe(d); });
+  const mudou = dias.map(dia=>({ dia, texto:resumoTextoDia(dia, base, custos) })).filter(x=>enviados[x.dia]!==resumoHash(x.texto));
+  if(!mudou.length) return;
+  resumoEnviando = true;
+  try{
+    await syncReq('POST', '/resumo', { dias:mudou });
+    mudou.forEach(x=>{ enviados[x.dia] = resumoHash(x.texto); });
+    Object.keys(enviados).forEach(k=>{ if(!dias.includes(k)) delete enviados[k]; });
+    try{ localStorage.setItem(RESUMO_CHAVE, JSON.stringify(enviados)); }catch(e){}
+  }catch(e){ /* Worker antigo (sem a rota) ou sem internet: tenta na próxima sincronização */ }
+  finally{ resumoEnviando = false; }
+}
+/* Bloco em Sistema (só Gerente) */
+async function tgRender(){
+  const el = document.getElementById('cfgTelegram'); if(!el) return;
+  if(!Sync.conectado()){ el.innerHTML = '<div class="sy-status">Conecte este aparelho à sincronização para configurar o resumo diário.</div>'; return; }
+  el.innerHTML = '<div class="sy-status">Consultando o Worker…</div>';
+  let st;
+  try{ st = await syncReq('GET', '/resumo/status'); }
+  catch(e){
+    el.innerHTML = `<div class="sy-status erro">${escapar(e.codigo==='rota' ? 'Para usar o resumo no Telegram, publique no Cloudflare a versão nova do sync-worker.js (veja o passo a passo abaixo).' : e.codigo==='nivel' ? 'Só o aparelho Gerente configura o resumo diário.' : e.message)}</div>${tgPassos()}`;
+    return;
+  }
+  const ult = (st.ultimos||[]).map(u=>`<li><b>${fmtData(u.dia)}</b> · ${u.enviadoEm ? 'enviado '+new Date(u.enviadoEm).toLocaleString('pt-BR',{ day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : 'ainda não enviado'}${u.partes>1 ? ` · ${u.partes} mensagens` : ''}</li>`).join('');
+  const pronto = st.robo && st.conversa;
+  el.innerHTML = `
+    <div class="sy-status ${pronto ? 'ok' : ''}">${!st.robo ? 'O robô ainda não foi ligado: falta gravar a chave dele (TELEGRAM_TOKEN) no Worker.'
+      : !st.conversa ? 'Robô ligado. Falta escolher quem recebe: o gerente toca em “Iniciar” na conversa com o robô e você escolhe abaixo.'
+      : `Ligado: o resumo vai para <b>${escapar(st.conversaNome || 'a conversa escolhida')}</b> todo dia às 22h.`}</div>
+    ${ult ? `<ul class="tg-ultimos">${ult}</ul>` : ''}
+    <div class="cfg-acoes">
+      ${st.robo ? `<button class="btn btn-claro" onclick="tgProcurar()">${st.conversa ? 'Trocar quem recebe' : 'Escolher quem recebe'}</button>` : ''}
+      ${pronto ? `<button class="btn btn-claro" onclick="tgTeste()">Enviar teste</button>
+      <button class="btn btn-escuro" onclick="tgEnviarHoje()">Enviar resumo de hoje agora</button>` : ''}
+    </div>
+    <div id="tgConversas"></div>
+    ${pronto ? '' : tgPassos()}`;
+}
+function tgPassos(){
+  return `<details class="tg-passos"><summary>Passo a passo para ligar</summary><ol>
+    <li>No Telegram, abra o <b>@BotFather</b>, mande <b>/newbot</b>, escolha um nome e um nome de usuário pouco óbvio (terminado em “bot”). Ele responde com a <b>chave</b> do robô.</li>
+    <li>No Cloudflare, no Worker da sincronização: <b>Settings → Variables and Secrets → Add</b>, tipo <b>Secret</b>, nome <b>TELEGRAM_TOKEN</b>, valor = a chave. Não cole a chave em nenhum outro lugar.</li>
+    <li>Publique a versão nova do <b>sync-worker.js</b> e, em <b>Settings → Triggers → Cron Triggers</b>, adicione <b>0 1 * * *</b> (22h de Brasília) e <b>0 9 * * *</b> (6h).</li>
+    <li>O gerente abre a conversa com o robô (link t.me/nome_do_robo) e toca em <b>Iniciar</b>.</li>
+    <li>Aqui, toque em <b>Escolher quem recebe</b> e escolha o gerente. Depois, <b>Enviar teste</b>.</li></ol></details>`;
+}
+async function tgProcurar(){
+  const box = document.getElementById('tgConversas'); if(!box) return;
+  box.innerHTML = '<div class="dica">Procurando quem tocou em “Iniciar”…</div>';
+  try{
+    const r = await syncReq('GET', '/resumo/conversas');
+    box.innerHTML = (r.conversas||[]).length ? `<ul class="tg-conversas">${r.conversas.map(c=>`<li><span><b>${escapar(c.nome)}</b>${c.usuario ? ` <small>@${escapar(c.usuario)}</small>` : ''}</span>
+        <button class="btn btn-escuro btn-mini" onclick="tgEscolher('${escapar(String(c.id))}', '${escapar(c.nome).replace(/'/g,'&#39;')}')">Enviar para esta pessoa</button></li>`).join('')}</ul>`
+      : '<div class="dica">Ninguém apareceu ainda. Peça ao gerente para abrir a conversa com o robô e tocar em “Iniciar” (ou mandar um “oi”), e tente de novo.</div>';
+  }catch(e){ box.innerHTML = `<div class="sy-status erro">${escapar(e.message)}</div>`; }
+}
+function tgEscolher(id, nome){
+  pedirConfirmacao(`O resumo diário vai ser enviado só para ${nome}. Confirmar?`, async ()=>{
+    try{ await syncReq('POST', '/resumo/conversa', { id, nome }); toast('Pronto. Uma mensagem de confirmação foi enviada no Telegram.'); registrarLog('sistema', 'Resumo do Telegram: destinatário escolhido', nome); tgRender(); }
+    catch(e){ toast(e.message); }
+  }, 'Quem recebe o resumo', 'Confirmar', 'Voltar');
+}
+async function tgTeste(){
+  try{ await syncReq('POST', '/resumo/teste'); toast('Teste enviado no Telegram.'); }catch(e){ toast(e.message); }
+}
+async function tgEnviarHoje(){
+  try{
+    await resumoPublicarAgora();
+    const r = await syncReq('POST', '/resumo/enviar', { dia:hoje(), texto:resumoTextoDia(hoje()) });
+    toast(r.igual ? 'O resumo de hoje já está no Telegram, igual.' : r.editado ? 'Resumo de hoje atualizado no Telegram.' : 'Resumo de hoje enviado no Telegram.');
+    registrarLog('sistema', 'Resumo do Telegram enviado agora', fmtData(hoje()));
+    tgRender();
+  }catch(e){ toast(e.message); }
 }
 /* =========================================================
    EXPORTAR PARA EXCEL (.xlsx) — 2.23.0
@@ -3948,7 +4125,7 @@ function exportarExcel(){
     const l = [{ v:e.data, t:'d' }, { v:m.hora||'' }, { v:rotuloMov(m) }, { v:e.nome }, { v:e.marca||'' }, { v:e.categoria||'' }, { v:e.qtd, t:'n' },
       e.valor==null ? null : { v:cent(e.valor*k), t:'r' }];
     if(!semLucro) l.push(venda ? { v:cent(e.custo*k), t:'r' } : null, venda ? { v:cent(e.lucro*k), t:'r' } : null);
-    l.push({ v: venda ? textoPagamentos(m) : '' }, { v:[fiado, m.obs||''].filter(Boolean).join(' · ') });
+    l.push({ v: venda ? textoPagamentos(m) + trocoSufixo(m) : '' }, { v:[fiado, m.obs||''].filter(Boolean).join(' · ') });
     linhas.push(l);
   });
   const larg = [12,8,14,46,16,18,7,14].concat(semLucro ? [] : [14,14]).concat([28,34]);
@@ -4607,7 +4784,7 @@ function renderViewAtual(){
    ========================================================= */
 function renderConfig(){
   nivelRenderConfig(); senhaRenderAviso();
-  syncRenderConfig(); pushRenderConfig(); sandboxTela(); renderPromocoes(); renderDivulgacoes(); servicosTela(); inventarioResumo(); dispositivosRender(); renderCombos(); leitorRenderConfig();   // Metas, Fornecedores e Pix foram para Finanças (2.30.0)
+  syncRenderConfig(); pushRenderConfig(); sandboxTela(); renderPromocoes(); renderDivulgacoes(); servicosTela(); inventarioResumo(); dispositivosRender(); renderCombos(); leitorRenderConfig(); if(nivelAtual()==='gerente') tgRender();   // Metas, Fornecedores e Pix foram para Finanças (2.30.0)
 
   catEditando = null; renderCategorias();
   const u = estado.config && estado.config.ultimoBackup;
@@ -4920,7 +5097,7 @@ function vendasDe(de, ate){
   // com a categoria "Serviços" ou "Produtos avulsos".
   (estado.avulsas||[]).forEach(a=>{
     const aj = a.tipo==='combo';   // ajuste do combo (2.16.0): entra no faturamento, mas não é item nem categoria
-    const p = { id:'avulsa:'+a.tipo, nome:a.descricao, categoria: a.tipo==='servico' ? 'Serviços' : aj ? 'Ajuste de combo' : 'Produtos avulsos' };
+    const p = { id:'avulsa:'+a.tipo, nome:a.descricao, categoria: a.tipo==='servico' ? 'Serviços' : aj ? 'Ajuste de combo' : a.categoria || 'Produtos avulsos' };   // 2.33.0: categoria do produto avulso
     const custo = a.custo || 0;
     const sv = a.tipo==='servico';   // serviços contam à parte ("5 un. e 2 serviços")
     empurra({ p, m:{ ...a, tipo:'avulsa', tipoAvulsa:a.tipo }, avulsa:true, servico:sv, ajuste:aj, data:a.data, qtd:sv||aj?0:(a.qtd||1), qtdS:sv?(a.qtd||1):0, receita:a.valor, custo, lucro:a.valor-custo, pagamento:a.pagamento||'' });
@@ -5064,7 +5241,7 @@ function renderDesempenho(){
       <div class="ds-cab"><div><h3>Desempenho</h3><small>Vendas do período: quanto entrou, quanto custou o que foi vendido e quanto sobrou</small></div></div>
       <div class="ds-tiles ds-tiles-card ds-tiles-3">
         <div class="ds-tile" ${dsTileTip(`<b>Faturamento</b><span>Vendido no período <em>${fmtQtd({ qtd:soma(vendas,'qtd'), qtdS:soma(vendas,'qtdS') })}</em></span>`)}>${dsTileRot('Faturamento')}<b>${fmtBRL(fat)}</b>${dsMetaProg('fat', fat)}</div>
-        <div class="ds-tile" ${dsTileTip(`<b>Lucro bruto</b><span>Faturamento <em>${fmtBRL(fat)}</em></span><span>− Custo das vendas <em>${fmtBRL(custo)}</em></span><span class='ds-tip-total'>= Lucro bruto <em>${fmtBRL(lucro)}</em></span>`)}>${dsTileRot('Lucro bruto')}<b class="${lucro<0?'neg':''}">${fmtBRL(lucro)}</b>${dsMetaProg('lucro', lucro)}</div>
+        <div class="ds-tile" ${dsTileTip(`<b>Lucro bruto</b><span>Faturamento <em>${fmtBRL(fat)}</em></span><span>− Custo das vendas <em>${fmtBRL(custo)}</em></span><span class='ds-tip-total'>= Lucro bruto <em>${fmtBRL(lucro)}</em></span><span class='ds-tip-sec'>${EXPLICA.lucro}</span>`)}>${dsTileRot('Lucro bruto')}<b class="${lucro<0?'neg':''}">${fmtBRL(lucro)}</b>${dsMetaProg('lucro', lucro)}</div>
         <div class="ds-tile" ${dsTileTip(`<b>Margem</b><span class='ds-tip-sec'>Quanto do faturamento sobrou de lucro bruto</span><span>${fmtBRL(lucro)} ÷ ${fmtBRL(fat)} <em>${fmtPctDs(margem)}</em></span>`)}>${dsTileRot('Margem')}<b class="${margem<0?'neg':''}">${fmtPctDs(margem)}</b></div>
       </div>
     </div>
@@ -5134,6 +5311,17 @@ function dsLegAlternar(k){
 /* ----- Aquisições × caixa e lucro (2.20.0) ----- */
 /* 2.31.0: blocos dos cards Desempenho e Aquisições — as dicas saíram da tela e foram para o mouse (no toque, ao tocar) */
 function dsTileTip(html){ return `data-tip="${escapar(html)}"`; }
+/* 2.33.0: o que cada número desconta (dúvida do gerente: o custo não é descontado duas vezes — o lucro desconta o custo
+   quando o produto é vendido; o caixa e o saldo descontam a compra quando ela é paga) */
+const EXPLICA = {
+  lucro: 'Faturamento menos o custo dos produtos vendidos. Cada produto vendido desconta o custo da compra mais antiga que ainda tinha unidades. Compras de estoque não entram aqui: só descontam quando o produto é vendido.',
+  custo: 'Quanto custaram os produtos vendidos neste mês (não o que foi comprado no mês).',
+  resultado: 'Lucro bruto menos as despesas da loja (fixas, avulsas e produtos incorporados à loja).',
+  caixa: 'Dinheiro que entrou menos o que saiu: vendas − compras de estoque − despesas pagas. Pode ficar negativo no mês em que se compra muito estoque, mesmo com lucro.',
+  aquisicoes: 'Dinheiro gasto em compras de estoque. Não é descontado do lucro: o custo entra quando o produto é vendido.',
+  saldo: 'Entradas menos saídas de dinheiro no período (inclui as compras de estoque). Não é o lucro: o lucro está nas Métricas.'
+};
+const explicaTip = (titulo, k)=>`<b>${titulo}</b><span class='ds-tip-sec'>${EXPLICA[k]}</span>`;
 function dsTileRot(t){ return `<span class="ds-tile-rot">${t}<svg class="ds-tile-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg></span>`; }
 function dsBlocoAquisicoes(fat, lucro, aqs){
   const aq = cent(soma(aqs,'valor'));
@@ -5143,8 +5331,8 @@ function dsBlocoAquisicoes(fat, lucro, aqs){
   return `<div class="ds-card">
     <div class="ds-cab"><div><h3>Aquisições</h3><small>O dinheiro que saiu para comprar mercadoria no período, comparado com as vendas e o lucro</small></div></div>
     <div class="ds-tiles ds-aq-tiles ds-tiles-3">
-      <div class="ds-tile" ${dsTileTip(`<b>Total em aquisições</b><span>Compras <em>${compras}</em></span><span>Unidades <em>${un} un.</em></span>`)}>${dsTileRot('Total em aquisições')}<b>${fmtBRL(aq)}</b></div>
-      <div class="ds-tile" ${dsTileTip(`<b>Caixa do período</b><span>Vendas <em>${fmtBRL(fat)}</em></span><span>− Aquisições <em>${fmtBRL(aq)}</em></span><span class='ds-tip-total'>= Caixa <em>${caixa<0?'−':''}${fmtBRL(Math.abs(caixa))}</em></span><span class='ds-tip-sec'>O lucro usa o custo do que foi vendido. As aquisições repõem o estoque e podem ser vendidas depois: um mês de compras grandes pode deixar o caixa negativo mesmo com lucro.</span>`)}>${dsTileRot('Caixa do período')}<b class="${caixa<0?'neg':''}">${caixa<0?'−':''}${fmtBRL(Math.abs(caixa))}</b></div>
+      <div class="ds-tile" ${dsTileTip(`<b>Total em aquisições</b><span>Compras <em>${compras}</em></span><span>Unidades <em>${un} un.</em></span><span class='ds-tip-sec'>${EXPLICA.aquisicoes}</span>`)}>${dsTileRot('Total em aquisições')}<b>${fmtBRL(aq)}</b></div>
+      <div class="ds-tile" ${dsTileTip(`<b>Caixa do período</b><span>Vendas <em>${fmtBRL(fat)}</em></span><span>− Aquisições <em>${fmtBRL(aq)}</em></span><span class='ds-tip-total'>= Caixa <em>${caixa<0?'−':''}${fmtBRL(Math.abs(caixa))}</em></span><span class='ds-tip-sec'>${EXPLICA.caixa}</span>`)}>${dsTileRot('Caixa do período')}<b class="${caixa<0?'neg':''}">${caixa<0?'−':''}${fmtBRL(Math.abs(caixa))}</b></div>
       <div class="ds-tile" ${dsTileTip(`<b>Retorno das compras</b><span class='ds-tip-sec'>${isFinite(ret) ? `A cada R$ 100 em compras, ${fmtBRL(Math.max(0,ret))} de lucro nas vendas.` : 'Sem compras no período.'}</span>`)}>${dsTileRot('Retorno das compras')}<b class="${ret<0?'neg':''}">${fmtPctDs(ret)}</b></div>
     </div>
   </div>`;
@@ -5465,7 +5653,7 @@ function dsVendaDetalhe(i){
   dsListaUmDia = null;
   abrirInfo(rot==='Vários' ? `Venda de ${fmtData(x.data).slice(0,5)}${x.hora?' às '+x.hora:''}` : rot, `
     ${voltar!==null ? `<button type="button" class="ds-voltar" onclick="dsVerVendas(${voltar})">← Voltar para todas as vendas</button>` : ''}
-    <p class="dica" style="margin:0 0 10px">${fmtData(x.data)}${x.hora?' às '+escapar(x.hora):''}${textoPagamentos(x.m)?' · '+escapar(textoPagamentos(x.m)):''}</p>
+    <p class="dica" style="margin:0 0 10px">${fmtData(x.data)}${x.hora?' às '+escapar(x.hora):''}${textoPagamentos(x.m)?' · '+escapar(textoPagamentos(x.m) + trocoSufixo(x.m)):''}</p>
     <div class="ds-vd">
       <div class="ds-vd-cab"><span>Item</span><span>Valor</span><span>Custo</span><span>Lucro</span></div>
       ${(()=>{ const lin = v=>`<div class="ds-vd-linha${v.ajuste?' ajuste':''}">
@@ -6704,7 +6892,7 @@ async function sincronizar(){
       }
     }
     syncStatus(Sync.ler() && Sync.ler().pendente ? 'pendente' : 'ok');
-    if(Sync.ler() && !Sync.ler().pendente && !adiado){ await pushEnviarFila(); logEnviar(); swGuardarSync(); }   // dados na nuvem: agora saem os avisos de venda e o log
+    if(Sync.ler() && !Sync.ler().pendente && !adiado){ await pushEnviarFila(); logEnviar(); swGuardarSync(); resumoPublicar(); }   // 2.33.0: texto do resumo diário (Telegram)   // dados na nuvem: agora saem os avisos de venda e o log
   }catch(e){
     syncStatus(e.tipo==='rede' && navigator.onLine===false ? 'offline' : 'erro', e.message);
   }finally{
@@ -7088,7 +7276,7 @@ function notificarVenda(v){
   if(v.data && v.data < hoje()) return;   // 2.23.0: venda lançada com data anterior não avisa os outros aparelhos
   const nomes = v.nomes||[];
   const item = (v.produtos||nomes.length)>1 ? 'Vários produtos' : (nomes[0] || 'Venda');
-  const linha1 = [item, `${v.unidades||1} un.`, pagamentoNoAviso(v)].filter(Boolean).join(' · ');
+  const linha1 = [item, `${v.unidades||1} un.`, pagamentoNoAviso(v), v.recebidoEspecie>0 ? `troco ${brl(v.trocoEspecie||0)}` : ''].filter(Boolean).join(' · ');
   // 2.32.0: a tag leva a venda ("venda:<id>:<data>"): tocar na notificação abre o Histórico com a venda piscando
   enfileirarAviso(`${v.titulo || 'Venda concluída'} · ${brl(v.total)}`, linha1, v.vendaId ? `venda:${v.vendaId}:${v.data||hoje()}`.slice(0,60) : 'venda-'+uid(), 'venda');
 }
@@ -7658,7 +7846,7 @@ function editarVendaAbrir(vid, autorizado){
   avs.forEach(a=>{
     if(a.tipo==='combo') ev.linhas.push({ k:'a', aid:a.id, nome:a.descricao, valor:a.valor });
     else { const sv = a.servicoId && servicoDe(a.servicoId);
-      ev.linhas.push({ k:'s', aid:a.id, sid:a.servicoId||null, tipo:a.tipo==='produto' ? 'produto' : 'servico', nome:a.descricao, combo:a.comboTitulo||'',
+      ev.linhas.push({ k:'s', aid:a.id, sid:a.servicoId||null, tipo:a.tipo==='produto' ? 'produto' : 'servico', cat:a.tipo==='produto' ? a.categoria||'' : '', nome:a.descricao, combo:a.comboTitulo||'',
         qtd:a.qtd||1, unit:cent(a.valor/(a.qtd||1)), custoUnit:(a.custo||0)/(a.qtd||1), cheio:a.precoCheio || (sv ? sv.valor : 0) }); }
   });
   ev.totalOrig = evTotal();
@@ -7673,10 +7861,21 @@ function abrirNovaAvulsa(){
   setTimeout(()=>{ const b = document.getElementById('evBusca'); if(b && matchMedia('(pointer:fine)').matches) b.focus(); }, 80);
 }
 function evPagDe(m){
+  const rec = m.recebidoEspecie>0 ? m.recebidoEspecie : '';   // 2.33.0: troco
   if(m.pagamento==='varios' && Array.isArray(m.pagamentos) && m.pagamentos.length>1)
-    return { forma:'varios', dividir:true, f1:m.pagamentos[0].id, v1:m.pagamentos[0].valor, f2:m.pagamentos[1].id, outro:m.pagamentoOutro||'' };
-  return { forma:m.pagamento||null, dividir:false, f1:'pix', v1:'', f2:'especie', outro:m.pagamentoOutro||'' };
+    return { forma:'varios', dividir:true, f1:m.pagamentos[0].id, v1:m.pagamentos[0].valor, f2:m.pagamentos[1].id, outro:m.pagamentoOutro||'', recebido:rec };
+  return { forma:m.pagamento||null, dividir:false, f1:'pix', v1:'', f2:'especie', outro:m.pagamentoOutro||'', recebido:rec };
 }
+/* 2.33.0: parte em espécie conforme o que está marcado na Editar venda */
+function evEspecieAtual(){
+  if(!ev || (ev.modo==='editar' && recebimentoDaVenda(ev.vid))) return 0;
+  const P = ev.pag, t = evTotal();
+  if(!P.dividir) return P.forma==='especie' ? t : 0;
+  if(P.f1===P.f2 || !(P.v1>0 && P.v1<t)) return 0;
+  return P.f1==='especie' ? cent(P.v1) : P.f2==='especie' ? cent(t - P.v1) : 0;
+}
+function evTrocoTela(){ trocoTela('ev', evEspecieAtual()); }
+function evTrocoMarcar(){ trocoMarcar('ev', evEspecieAtual()); }
 function evAbrirJanela(obs){
   const criar = ev.modo==='criar';
   document.getElementById('evTituloModal').textContent = criar ? 'Nova movimentação avulsa' : 'Editar venda';
@@ -7687,6 +7886,7 @@ function evAbrirJanela(obs){
   document.getElementById('evBusca').value = '';
   document.getElementById('evBusca').placeholder = criar ? '+ Acrescentar serviço cadastrado' : '+ Acrescentar produto ou serviço';
   document.getElementById('evOutro').value = ev.pag.outro || '';
+  document.getElementById('evTrocoChk').checked = !!ev.pag.recebido; document.getElementById('evRecebido').value = ev.pag.recebido || '';   // 2.33.0
   document.getElementById('evObs').value = obs || '';
   document.getElementById('evExcluir').style.display = criar ? 'none' : '';
   document.getElementById('evSalvarBtn').textContent = criar ? 'Salvar' : 'Salvar venda';
@@ -7696,6 +7896,14 @@ function evAbrirJanela(obs){
 function evTotal(){ return cent(ev.linhas.reduce((s,l)=>s + (l.k==='a' ? l.valor : l.qtd*l.unit), 0)); }
 function evCusto(){ return cent(ev.linhas.reduce((s,l)=>s + (l.k==='a' ? 0 : l.qtd*(l.custoUnit||0)), 0)); }
 const EV_TIPO = { produto:'Produto avulso', servico:'Serviço' };
+/* 2.33.0: um campo só para o tipo e a categoria do item avulso ("Produto avulso · Games"); a linha não cresce */
+function evTipoOpcoes(l){
+  const atual = l.tipo==='servico' ? 'servico' : 'p:'+(l.cat||'');
+  const cats = estado.categorias.slice(); if(l.cat && !cats.includes(l.cat)) cats.push(l.cat);
+  const ops = [['servico','Serviço'], ['p:','Produto avulso (sem categoria)'], ...cats.map(c=>['p:'+c, 'Produto avulso · '+c])];
+  return ops.map(([v,r])=>`<option value="${escapar(v)}"${v===atual?' selected':''}>${escapar(r)}</option>`).join('');
+}
+function evTipoCat(i, v){ const l = ev.linhas[i]; if(!l) return; if(v==='servico'){ l.tipo = 'servico'; l.cat = ''; } else { l.tipo = 'produto'; l.cat = v.slice(2); } }
 function evRender(){
   const verCusto = acessoTotal();
   document.getElementById('modalEditarVenda').classList.toggle('ev-com-custo', verCusto);
@@ -7710,7 +7918,7 @@ function evRender(){
     const avulso = l.k==='s' && !l.sid;
     const nome = avulso
       ? `<input type="text" class="ev-nome-in" value="${escapar(l.nome)}" maxlength="80" placeholder="${l.tipo==='produto'?'Nome do produto':'Descrição do serviço'}" aria-label="Descrição" oninput="ev.linhas[${i}].nome=this.value">
-         <select class="ev-tipo" aria-label="Tipo do item" onchange="ev.linhas[${i}].tipo=this.value">${Object.entries(EV_TIPO).map(([k,r])=>`<option value="${k}"${l.tipo===k?' selected':''}>${r}</option>`).join('')}</select>`
+         <select class="ev-tipo" aria-label="Tipo e categoria do item" onchange="evTipoCat(${i}, this.value)">${evTipoOpcoes(l)}</select>`
       : `${escapar(l.nome)}${l.k==='s'?'<em class="pdv-serv-tag">Serviço</em>':''}`;
     const custo = !verCusto ? '' : l.k==='p'
       ? `<span class="r ev-custo-fixo" title="Custo do lote vendido (vem da compra)">${l.custoUnit ? fmtBRL(cent(l.custoUnit)) : '—'}</span>`
@@ -7726,7 +7934,7 @@ function evRender(){
   evRenderPags(); evTotais(); evRenderReceb();
 }
 function evAddAvulso(tipo){
-  ev.linhas.push({ k:'s', sid:null, tipo, nome:'', qtd:1, unit:0, custoUnit:0 });
+  ev.linhas.push({ k:'s', sid:null, tipo, cat:'', nome:'', qtd:1, unit:0, custoUnit:0 });
   evRender();
   const ins = document.querySelectorAll('#evLista .ev-nome-in'); if(ins.length) ins[ins.length-1].focus();
 }
@@ -7742,6 +7950,7 @@ function evTotais(){
     <div class="pdv-fin-total"><span>Novo total</span><b>${fmtBRL(t)}</b></div>
     ${dif ? `<div><span>Diferença</span><b style="color:${dif<0?'var(--vermelho)':'var(--verde)'}">${dif<0?'−':'+'}${fmtBRL(Math.abs(dif))}</b></div>` : ''}`);
   evDividirResto();
+  evTrocoTela();   // 2.33.0: o total mudou
 }
 /* Forma de pagamento: uma forma (botões) ou duas formas (1ª com valor; a 2ª fica com o resto) */
 function evRenderPags(){
@@ -7761,9 +7970,10 @@ function evRenderPags(){
   const usaOutro = pg.dividir ? (pg.f1==='outros' || pg.f2==='outros') : pg.forma==='outros';
   outroCampoAtualizar('evOutroCampo', usaOutro);
   evDividirResto();
+  evTrocoTela();
 }
 function evDividir(){ ev.pag.dividir = !ev.pag.dividir; evRenderPags(); if(ev.pag.dividir) setTimeout(()=>document.getElementById('evValor1').focus(), 50); }
-function evDividirLer(){ ev.pag.f1 = val('evPag1'); ev.pag.f2 = val('evPag2'); const v = parseFloat(val('evValor1')); ev.pag.v1 = isNaN(v) ? '' : cent(v); evRenderPagsOutro(); evDividirResto(); }
+function evDividirLer(){ ev.pag.f1 = val('evPag1'); ev.pag.f2 = val('evPag2'); const v = parseFloat(val('evValor1')); ev.pag.v1 = isNaN(v) ? '' : cent(v); evRenderPagsOutro(); evDividirResto(); evTrocoTela(); }
 function evRenderPagsOutro(){ outroCampoAtualizar('evOutroCampo', ev.pag.dividir ? (ev.pag.f1==='outros' || ev.pag.f2==='outros') : ev.pag.forma==='outros'); }
 function evDividirResto(){
   const el = document.getElementById('evValor2'); if(!el || !ev.pag.dividir) return;
@@ -7784,7 +7994,7 @@ function evRenderReceb(){
     : pend ? `<div class="ev-receb pend"><span>Pendente: <b>${fmtBRL(pend)}</b> a receber. Para dar baixa, use o sino (Pagamentos pendentes).</span></div>` : '';
   const formas = !rec;
   document.getElementById('evDividirBtn').style.display = formas ? '' : 'none';
-  if(!formas){ ['evPags','evDividir'].forEach(id=>document.getElementById(id).hidden = true); outroCampoAtualizar('evOutroCampo', false); }
+  if(!formas){ ['evPags','evDividir'].forEach(id=>document.getElementById(id).hidden = true); outroCampoAtualizar('evOutroCampo', false); trocoTela('ev', 0); }
   else evRenderPags();
 }
 function evBuscar(){
@@ -7833,12 +8043,16 @@ function evSalvar(){
   const usaOutro = pg.pagamento==='outros' || (pg.pagamentos||[]).some(x=>x.id==='outros');
   const outroTxt = val('evOutro').trim().slice(0,40);
   if(usaOutro && !outroTxt){ toast('Escreva qual foi a forma de pagamento.'); document.getElementById('evOutro').focus(); return; }
+  const jaRecebida = !criar && recebimentoDaVenda(ev.vid);   // 2.33.0: venda de fiado já recebida: o troco fica como está
+  const tr = jaRecebida ? null : trocoLer('ev', especieDe(pg, total));
+  if(!jaRecebida && tr===null) return;
   const novaData = val('evData') || ev.data, novaHora = val('evHora') || ev.hora || '';
   if(novaData > hoje()){ toast('A data não pode ser no futuro.'); return; }
   const base = { data:novaData, ...(novaHora ? { hora:novaHora } : {}), vendaId:ev.vid };
   const aplica = o=>{ o.data = novaData; if(novaHora) o.hora = novaHora; else delete o.hora;
     o.pagamento = pg.pagamento; if(pg.pagamentos) o.pagamentos = pg.pagamentos.map(x=>({...x})); else delete o.pagamentos;
-    if(usaOutro) o.pagamentoOutro = outroTxt; else delete o.pagamentoOutro; };
+    if(usaOutro) o.pagamentoOutro = outroTxt; else delete o.pagamentoOutro;
+    if(tr){ if(tr.recebidoEspecie){ o.recebidoEspecie = tr.recebidoEspecie; o.trocoEspecie = tr.trocoEspecie; } else { delete o.recebidoEspecie; delete o.trocoEspecie; } } };
   const antesEst = estoquesAntes(Object.keys(porProd));
   // produtos do estoque
   const ficam = new Set(ev.linhas.filter(l=>l.mid).map(l=>l.mid));
@@ -7865,7 +8079,7 @@ function evSalvar(){
     if(!a){ a = { id:uid(), ...base, descricao:l.nome, tipo:l.k==='a' ? 'combo' : l.tipo, ...(l.sid ? { servicoId:l.sid } : {}) }; estado.avulsas.push(a); }
     if(l.k==='a'){ a.valor = l.valor; a.qtd = 1; }
     else {
-      if(!l.sid){ a.descricao = l.nome.slice(0,80); a.tipo = l.tipo; }
+      if(!l.sid){ a.descricao = l.nome.slice(0,80); a.tipo = l.tipo; if(l.tipo==='produto' && l.cat) a.categoria = l.cat; else delete a.categoria; }
       const unitAntes = a.qtd ? cent((a.valor||0)/(a.qtd||1)) : null;
       a.qtd = l.qtd; a.valor = cent(l.qtd*l.unit);
       if(l.custoUnit>0) a.custo = cent(l.custoUnit*l.qtd); else delete a.custo;
@@ -7876,8 +8090,8 @@ function evSalvar(){
   aplicarObs({ vendaId:ev.vid }, val('evObs'));
   if(criar){
     const nomes = ev.linhas.map(l=>l.nome), un = ev.linhas.reduce((s,l)=>s+(l.qtd||0),0);
-    registrarLog('venda', 'Movimentação avulsa', `${nomes.join(', ')} · ${textoPagamentos({ ...pg, pagamentoOutro:outroTxt })}`, total, ev.vid);
-    notificarVenda({ total, unidades:un, produtos:ev.linhas.length, ...pg, nomes, titulo:'Movimentação avulsa', data:novaData, vendaId:ev.vid });
+    registrarLog('venda', 'Movimentação avulsa', `${nomes.join(', ')} · ${textoPagamentos({ ...pg, pagamentoOutro:outroTxt })}${trocoSufixo(tr)}`, total, ev.vid);
+    notificarVenda({ total, unidades:un, produtos:ev.linhas.length, ...pg, ...(tr||{}), nomes, titulo:'Movimentação avulsa', data:novaData, vendaId:ev.vid });
   } else registrarLog('edicao', 'Venda editada', logLista(ev.linhas.map(l=>(l.qtd>1 ? l.qtd+'× ' : '')+l.nome), ` · venda de ${fmtData(ev.data)}${ev.hora?' '+ev.hora:''}${novaData!==ev.data || novaHora!==(ev.hora||'') ? ` → ${fmtData(novaData)}${novaHora?' '+novaHora:''}` : ''} · total ${brl(ev.totalOrig)} → ${brl(total)}`), total, ev.vid);
   // recebimento de fiado: se a venda deixou de ser "A receber", o recebimento perde o sentido
   if(!criar && !(pg.pagamento==='areceber' || (pg.pagamentos||[]).some(x=>x.id==='areceber')))
@@ -8493,24 +8707,24 @@ function fzRenderResultado(){
   const meses = Array.from({ length:6 }, (_,i)=>mesSoma(fzMes, i-5));
   const rs = resultadosDosMeses(meses), r = rs[rs.length-1];
   const cls = v=> v>0.004 ? 'pos' : v<-0.004 ? 'neg' : '';
-  const linha = (rotulo, v, extra, menos)=>`<div class="fz-l${extra?' '+extra:''}"><span>${rotulo}</span><b class="${extra && extra.includes('fz-total') ? cls(v) : ''}">${sinalBRL(v, menos)}</b></div>`;
+  const linha = (rotulo, v, extra, menos, k)=>`<div class="fz-l${extra?' '+extra:''}${k?' fz-l-tip':''}"${k ? ' '+dsTileTip(explicaTip(rotulo, k)) : ''}><span>${k ? dsTileRot(rotulo) : rotulo}</span><b class="${extra && extra.includes('fz-total') ? cls(v) : ''}">${sinalBRL(v, menos)}</b></div>`;   // 2.33.0: k = explicação no mouse
   el.innerHTML = `
     <div class="cfg-cab"><h3>Resultado de ${mesNome(fzMes)}</h3>
       <small>Faturamento e custo contam igual às Métricas (fiado entra no dia em que o dinheiro entra). As despesas da loja só entram nesta conta.</small></div>
     <div class="fz-res">
       <div class="fz-conta"><h4>Lucro do mês</h4>
         ${linha('Faturamento', r.fat)}
-        ${linha('Custo das mercadorias vendidas', r.custo, '', true)}
-        ${linha('Lucro bruto', r.bruto, 'fz-parcial')}
+        ${linha('Custo das mercadorias vendidas', r.custo, '', true, 'custo')}
+        ${linha('Lucro bruto', r.bruto, 'fz-parcial', false, 'lucro')}
         ${linha('Despesas da loja', r.pagas, '', true)}
         ${r.incorp>0.004 ? linha('Incorporado à loja (do estoque)', r.incorp, '', true) : ''}
-        ${linha('Resultado do mês', r.res, 'fz-total')}
+        ${linha('Resultado do mês', r.res, 'fz-total', false, 'resultado')}
       </div>
       <div class="fz-conta"><h4>Caixa do mês</h4>
         ${linha('Faturamento', r.fat)}
-        ${linha('Aquisições (compras de mercadoria)', r.aq, '', true)}
+        ${linha('Aquisições (compras de mercadoria)', r.aq, '', true, 'aquisicoes')}
         ${linha('Despesas da loja', r.pagas, '', true)}
-        ${linha('Sobra de caixa', r.caixa, 'fz-total')}
+        ${linha('Sobra de caixa', r.caixa, 'fz-total', false, 'caixa')}
       </div>
     </div>
     <p class="dica fz-nota">O lucro usa o custo do que foi vendido; o caixa usa o que foi gasto comprando mercadoria no mês. Num mês de compras grandes, o caixa pode ficar negativo mesmo com lucro.</p>
@@ -9013,8 +9227,8 @@ function telaClienteDados(){
     produto: prodVisor,
     itens: itensParaCliente(r), ordem:'pronta',
     subtotal:cent(r.bruto + r.ajuste + r.acrTotal), descontos:cent(r.bruto + r.ajuste + r.acrTotal - r.total), total:r.total, unidades:r.unidades,
-    concluida: v.tipo==='concluida' ? (v.troca ? { troca:true, total:Math.max(0,v.total), troco:v.troco||0, credito:v.credito, pagamento: v.troco>0 ? nomePagamento(v.trocoForma) : textoPagamentos(v) }
-      : { total:v.total, unidades:v.unidades, pagamento:textoPagamentos(v) }) : null,
+    concluida: v.tipo==='concluida' ? (v.troca ? { troca:true, total:Math.max(0,v.total), troco:v.troco||0, credito:v.credito, pagamento: v.troco>0 ? nomePagamento(v.trocoForma) : textoPagamentos(v), ...(v.recebidoEspecie>0 ? { recebido:v.recebidoEspecie, trocoEspecie:v.trocoEspecie||0 } : {}) }
+      : { total:v.total, unidades:v.unidades, pagamento:textoPagamentos(v), ...(v.recebidoEspecie>0 ? { recebido:v.recebidoEspecie, trocoEspecie:v.trocoEspecie||0 } : {}) }) : null,
     // 2.24.0: troca — itens devolvidos (crédito) e o que falta pagar ou o troco
     devolucao: pdv.ativa && r.dev.length ? { emDevolucao: pdv.fase==='devolucao', itens:r.dev.map(x=>({ nome:x.p.nome, qtd:x.d.qtd, unit:x.unit, total:x.total })),
       credito:r.credito, aPagar:r.aPagar, troco:r.troco } : null,
@@ -9156,6 +9370,18 @@ document.addEventListener('keydown', e=>{
   itens.forEach((x,i)=>x.classList.toggle('kb-ativo', i===prox));
   itens[prox].scrollIntoView({ block:'nearest' });
 }, true);
+
+/* 2.33.0: cores alternadas no Histórico — cada venda (ou compra) é uma faixa; a de vários itens conta como uma só.
+   Recomeça em cada dia. */
+function hxZebrar(raiz){
+  raiz.querySelectorAll('.hx-dia').forEach(dia=>{
+    let par = false;
+    [...dia.children].forEach(el=>{
+      if(!el.classList.contains('hx-linha') && !el.classList.contains('hx-grupo')) return;
+      el.classList.toggle('zb', par); par = !par;
+    });
+  });
+}
 
 /* ===== Início ===== */
 document.getElementById('versao').textContent = VERSAO;   // a versão aparece só em Configurações
