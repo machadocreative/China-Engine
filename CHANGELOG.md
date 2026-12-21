@@ -46,6 +46,16 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 
 ---
 
+## [2.33.1] - 2026-12-21
+
+### Alterado
+
+- **O robô do Telegram responde ao "Iniciar"**: quem toca em "Iniciar" recebe na hora "Recebi seu Iniciar. Agora falta a loja confirmar seu nome no app…". Quem já recebe o resumo ouve "Você já está recebendo o resumo do dia da loja, todos os dias às 22h". O robô responde no máximo uma vez por minuto para cada pessoa.
+- **Escolher quem recebe sem prazo**: o Worker guarda quem conversou com o robô (as 20 conversas mais recentes). Antes, era preciso escolher em até 24 horas depois do "Iniciar".
+- O Worker liga sozinho o recebimento das mensagens do robô na primeira vez que o bloco "Resumo diário no Telegram" é aberto em Sistema, e de novo se a chave do robô mudar. É protegido por um código secreto que sai da própria chave do robô, sem nada novo para cadastrar no Cloudflare. Só o `sync-worker.js` mudou: precisa publicar de novo.
+
+---
+
 ## [2.33.0] - 2026-12-21
 
 ### Adicionado
@@ -1397,6 +1407,7 @@ Primeira versão estável do China Engine. A numeração passa para a série 1.x
 ### Removido
 
 - O asterisco (*) e a nota "Entrada antiga, atribuída ao fornecedor principal" da aba Fornecedores.
+
 ---
 
 ## [0.8.1] - 2026-11-07

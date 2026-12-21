@@ -84,6 +84,10 @@
      POST /resumo/conversa      (Gerente) { id, nome } escolhe quem recebe (manda uma mensagem de confirmação)
      POST /resumo/teste         (Gerente) mensagem de teste
      POST /resumo/enviar        (Gerente) { dia, texto? } envia agora (se o dia já foi enviado, edita a mesma mensagem)
+     POST /telegram             (2.33.1; sem senha: chamado pelo próprio Telegram, conferido pelo cabeçalho secreto)
+                                recebe as mensagens enviadas ao robô: guarda quem tocou em "Iniciar" (as 20 conversas mais
+                                recentes) e responde com uma confirmação. O Worker liga isso sozinho (setWebhook) quando o
+                                bloco do Telegram é aberto em Sistema; o código secreto sai da própria chave do robô.
    O que cada nível pode fazer aqui: Caixa e Só consulta não veem a lista de aparelhos, as cópias
    diárias nem geram códigos; Só consulta também não envia dados (PUT /dados).
 
@@ -180,6 +184,9 @@ export default {
 
       // ----- Aparelho novo usando o código do QR (antes da senha: o código é a credencial) -----
       if (req.method === 'POST' && caminho === '/pareamento/usar') return await usarPareamento(req, env.DB, responder, logEvento);
+
+      // ----- 2.33.1: mensagens enviadas ao robô do Telegram (quem chama é o Telegram, com o cabeçalho secreto) -----
+      if (req.method === 'POST' && caminho === '/telegram') return await tgReceber(req, env);
 
       // ----- Quem está chamando: senha mestra (Gerente) ou chave de um aparelho conectado pelo QR -----
       let nivel = null, apChave = null;
@@ -535,15 +542,24 @@ export default {
         if (!gerente) return responder(403, { erro: 'nivel', mensagem: 'Só o aparelho Gerente configura o resumo diário.' });
         if (req.method === 'GET' && caminho === '/resumo/status') {
           const conversa = await tgConversa(env, env.DB);
+          let aviso = null;
+          if (env.TELEGRAM_TOKEN) { try { await tgWebhookGarantir(env, env.DB, url.origin); } catch (e) { aviso = 'O robô não conseguiu ligar as respostas automáticas: ' + e.message; } }
           const { results } = await env.DB.prepare('SELECT dia, enviado_em, msgs FROM resumos ORDER BY dia DESC LIMIT 4').all();
           return responder(200, { robo: !!env.TELEGRAM_TOKEN, conversa: !!(conversa && conversa.id), conversaNome: conversa ? conversa.nome : null,
-            ultimos: results.map(r => ({ dia: r.dia, enviadoEm: r.enviado_em || null, partes: r.msgs ? JSON.parse(r.msgs).length : 0 })) });
+            ultimos: results.map(r => ({ dia: r.dia, enviadoEm: r.enviado_em || null, partes: r.msgs ? JSON.parse(r.msgs).length : 0 })), aviso });
         }
         if (!env.TELEGRAM_TOKEN) return responder(400, { erro: 'telegram', mensagem: 'Falta a chave do robô (TELEGRAM_TOKEN) no Worker.' });
         if (req.method === 'GET' && caminho === '/resumo/conversas') {
-          const ups = await tg(env, 'getUpdates', { limit: 100, allowed_updates: ['message'] });
-          const vistos = new Map();
-          ups.forEach(u => { const c = u.message && u.message.chat; if (c && c.type === 'private') vistos.set(String(c.id), { id: String(c.id), nome: [c.first_name, c.last_name].filter(Boolean).join(' ') || 'Sem nome', usuario: c.username || '' }); });
+          // 2.33.1: quem tocou em "Iniciar" fica guardado pelo Worker (webhook). Sem webhook ligado ainda, pergunta ao Telegram.
+          try { await tgWebhookGarantir(env, env.DB, url.origin); } catch (e) { /* segue com o que houver */ }
+          const { results } = await env.DB.prepare('SELECT id, nome, usuario FROM telegram_chats ORDER BY visto_em DESC LIMIT 20').all();
+          const vistos = new Map(results.map(c => [c.id, { id: c.id, nome: c.nome || 'Sem nome', usuario: c.usuario || '' }]));
+          if (!vistos.size) {
+            try {
+              const ups = await tg(env, 'getUpdates', { limit: 100, allowed_updates: ['message'] });
+              ups.forEach(u => { const c = u.message && u.message.chat; if (c && c.type === 'private') vistos.set(String(c.id), { id: String(c.id), nome: [c.first_name, c.last_name].filter(Boolean).join(' ') || 'Sem nome', usuario: c.username || '' }); });
+            } catch (e) { /* com o webhook ligado o Telegram não deixa usar getUpdates */ }
+          }
           return responder(200, { conversas: [...vistos.values()] });
         }
         if (req.method === 'POST' && caminho === '/resumo/conversa') {
@@ -612,6 +628,8 @@ async function prepararTabelas(db) {
   try { await db.prepare('ALTER TABLE aparelhos ADD COLUMN pai TEXT').run(); } catch (e) { /* a coluna já existe */ }
   // 2.33.0: resumo diário no Telegram — texto de cada dia e as mensagens enviadas (para editar depois)
   await db.prepare('CREATE TABLE IF NOT EXISTS resumos (dia TEXT PRIMARY KEY, texto TEXT, atualizado_em TEXT, msgs TEXT, msg_hash TEXT, enviado_em TEXT)').run();
+  // 2.33.1: quem conversou com o robô (para escolher quem recebe) e a última resposta (no máximo 1 por minuto)
+  await db.prepare('CREATE TABLE IF NOT EXISTS telegram_chats (id TEXT PRIMARY KEY, nome TEXT, usuario TEXT, visto_em TEXT, respondido_em INTEGER)').run();
   try { await db.prepare('ALTER TABLE pareamentos ADD COLUMN vincular INTEGER DEFAULT 0').run(); } catch (e) { /* a coluna já existe */ }
   // 2.15.0: o "Gerente" conectado pelo QR na 2.14.0 vira Administrador (uma vez só). Quem usa a SENHA_SYNC continua Gerente.
   const migrado = await db.prepare("SELECT valor FROM meta WHERE chave = 'niveis'").first();
@@ -895,4 +913,44 @@ async function resumoEnviar(env, db, dia, modo, soSeEnviado) {
     if (modo === 'manual') throw e;
     return { ok: false, erro: String(e && e.message || e) };
   }
+}
+
+/* ----- 2.33.1: respostas do robô (webhook) ----- */
+/* código secreto que o Telegram manda em cada aviso: sai da própria chave do robô (nada novo para cadastrar) */
+async function tgSegredo(env) { return (await resumo('china-engine-telegram:' + env.TELEGRAM_TOKEN)).slice(0, 48); }
+/* liga o webhook do robô apontando para este Worker (uma vez; de novo se a chave ou o endereço mudarem) */
+async function tgWebhookGarantir(env, db, origem) {
+  const alvo = origem + '/telegram';
+  const marca = alvo + '|' + (await resumo(env.TELEGRAM_TOKEN)).slice(0, 12);
+  const r = await db.prepare("SELECT valor FROM meta WHERE chave = 'telegram_webhook'").first();
+  if (r && r.valor === marca) return false;
+  await tg(env, 'setWebhook', { url: alvo, secret_token: await tgSegredo(env), allowed_updates: ['message'] });
+  await db.prepare("INSERT INTO meta (chave, valor) VALUES ('telegram_webhook', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").bind(marca).run();
+  return true;
+}
+/* mensagem recebida pelo robô → guarda a conversa e responde (sempre 200 para o Telegram não reenviar) */
+async function tgReceber(req, env) {
+  const okTg = () => new Response('ok', { status: 200 });
+  if (!env.TELEGRAM_TOKEN) return new Response('sem robô', { status: 404 });
+  if (req.headers.get('X-Telegram-Bot-Api-Secret-Token') !== await tgSegredo(env)) return new Response('negado', { status: 403 });
+  let up; try { up = await req.json(); } catch (e) { return okTg(); }
+  const msg = up && up.message, c = msg && msg.chat;
+  if (!c || c.type !== 'private') return okTg();
+  try {
+    const db = env.DB, id = String(c.id), agora = Date.now();
+    const nome = ([c.first_name, c.last_name].filter(Boolean).join(' ') || 'Sem nome').slice(0, 60), usuario = String(c.username || '').slice(0, 40);
+    const antes = await db.prepare('SELECT respondido_em FROM telegram_chats WHERE id = ?').bind(id).first();
+    await db.prepare('INSERT INTO telegram_chats (id, nome, usuario, visto_em, respondido_em) VALUES (?, ?, ?, ?, 0) ON CONFLICT(id) DO UPDATE SET nome = excluded.nome, usuario = excluded.usuario, visto_em = excluded.visto_em')
+      .bind(id, nome, usuario, new Date(agora).toISOString()).run();
+    await db.prepare('DELETE FROM telegram_chats WHERE id NOT IN (SELECT id FROM telegram_chats ORDER BY visto_em DESC LIMIT 20)').run();
+    if (antes && agora - (antes.respondido_em || 0) < 60000) return okTg();   // no máximo uma resposta por minuto por pessoa
+    const conversa = await tgConversa(env, db);
+    const primeiro = nome.split(' ')[0];
+    const texto = conversa && conversa.id === id
+      ? `Olá, ${primeiro}! Você já está recebendo o resumo do dia da loja, todos os dias às 22h.`
+      : `Olá, ${primeiro}! Recebi seu Iniciar. Agora falta a loja confirmar seu nome no app. Depois disso, o resumo do dia chega aqui às 22h.`;
+    await tg(env, 'sendMessage', { chat_id: id, text: texto });
+    await db.prepare('UPDATE telegram_chats SET respondido_em = ? WHERE id = ?').bind(agora, id).run();
+  } catch (e) { /* o Telegram não precisa saber de falha nossa */ }
+  return okTg();
 }
