@@ -450,7 +450,7 @@
   <!-- 2.33.0: resumo diário automático no Telegram (só o Gerente configura); 2.34.0: até 5 pessoas -->
   <div class="cfg-bloco so-gerente so-topo">
     <div class="cfg-cab"><h3>Resumo diário no Telegram</h3>
-      <small>Todo dia às 22h, o robô manda o resumo do dia (o mesmo texto do “Copiar” do Histórico, com lucro e custo) para até 5 pessoas escolhidas pelo Gerente. Se o dia mudar depois (venda depois das 22h ou correção), às 6h ele atualiza a mensagem e avisa. A chave do robô fica só no Cloudflare.</small></div>
+      <small>O bot no Telegram enviará diariamente o resumo das movimentações para até 5 pessoas, em horário predefinido no worker do Cloudflare. Um aparelho Gerente sempre precisará autorizar as pessoas que interagiram com o bot.</small></div>
     <div id="cfgTelegram"></div>
   </div>
   <div class="cfg-bloco">

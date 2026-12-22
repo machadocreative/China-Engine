@@ -2784,3 +2784,14 @@ body.fl-aberto .fl-painel{transform:none;visibility:visible;transition:transform
 .tg-conversas .tg-acoes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .tg-recebe{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:14px;font-weight:700;font-style:normal;background:#E5F2E6;color:var(--verde);vertical-align:1px}
 .tg-destinos li{background:#fff}
+/* 2.35.1: card do Telegram organizado de cima para baixo */
+.tg-cont{font-size:14px;color:var(--texto-sec);font-weight:600;text-transform:none;letter-spacing:0;margin-left:4px}
+.tg-conversas .tg-nome{flex:1 1 220px}
+.tg-link{border:none;background:none;padding:4px 0;font:inherit;font-weight:700;color:var(--texto);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.tg-destinos li.tg-limite{color:var(--texto-sec);font-size:14px}
+.tg-destinos li.tg-cand-cab{background:#F6F4EE;color:var(--texto-sec);font-size:14px;font-weight:600;flex-wrap:nowrap}
+.tg-destinos li.tg-cand{background:#FBFAF6}
+.tg-destinos li.tg-cand-msg{color:var(--texto-sec);font-size:14px}
+.tg-destinos li.tg-cand-msg.erro{color:var(--vermelho)}
+.tg-ultimos{margin-top:0}
+.tg-acoes-fim{margin-top:16px;padding-top:14px;border-top:1px solid var(--borda)}

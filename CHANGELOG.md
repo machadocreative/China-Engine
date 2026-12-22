@@ -47,6 +47,34 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 
 ---
 
+## [2.35.1] - 2026-12-21
+
+### Alterado
+
+- **Card "Resumo diário no Telegram" (Sistema) reorganizado de cima para baixo**:
+  1. **Quem recebe (n de 5)**, com **"+ Incluir pessoa"** na última linha da lista. Ao tocar, quem tocou em "Iniciar" e ainda não recebe aparece ali mesmo, com "Incluir" ao lado de cada nome e "Fechar". Com 5 pessoas, a linha mostra "Limite de 5 pessoas".
+  2. A situação ("Ligado: o resumo vai para…").
+  3. **Últimos envios**: no máximo os 7 últimos dias.
+  4. Os botões **"Enviar teste"** e **"Enviar resumo de hoje agora"** no fim do card, separados por uma linha.
+- Novo texto de explicação do card: "O bot no Telegram enviará diariamente o resumo das movimentações para até 5 pessoas, em horário predefinido no worker do Cloudflare. Um aparelho Gerente sempre precisará autorizar as pessoas que interagiram com o bot."
+- Worker: a lista de últimos envios passa de 4 para 7 dias.
+
+---
+
+## [2.35.0] - 2026-12-21
+
+### Alterado
+
+- **Resumo do Telegram mais fácil de ler**: a mensagem ganhou negrito, itálico e linhas em branco.
+  - Cada venda é um bloco: em negrito, a hora, a forma de pagamento e o total; embaixo, os itens (com "2×" quando há mais de uma unidade e o valor de cada um quando a venda tem vários itens); por último, uma linha em itálico com o lucro e o custo da venda, e o troco, se houver.
+  - Venda a receber aparece com "a receber" no lugar da forma de pagamento. Fiado recebido no dia tem bloco próprio ("Recebido · Pix"). Na troca aparecem o que voltou ("Devolveu: …") e o que o cliente levou.
+  - No fim: **Totais do dia** (vendas, lucro com a margem, custo e o que ficou a receber), **Por forma de pagamento** e **Outras movimentações** (compras, baixas…).
+- O botão "Copiar" do Histórico continua com o texto de sempre: a mudança é só no Telegram.
+- Ao publicar, a conferência das 6h não reenvia os resumos que já saíram no formato antigo só por causa da mudança de formato. Se o Telegram recusar a formatação de alguma mensagem, ela sai sem negrito, com o mesmo conteúdo.
+- Precisa publicar o `sync-worker.js` novo junto com o app.
+
+---
+
 ## [2.34.0] - 2026-12-21
 
 ### Adicionado

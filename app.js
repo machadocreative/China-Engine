@@ -1,7 +1,7 @@
 /* =========================================================
    CONFIGURAÇÃO
    ========================================================= */
-const VERSAO = '2.34.0';
+const VERSAO = '2.35.1';
 const CHAVE = 'chinatown_estoque_v1';
 
 /* Senha do gerente para alterar preço (na saída e na edição do produto).
@@ -3956,18 +3956,76 @@ function copiarDiaHistoricoTexto(data){
 
 /* =========================================================
    RESUMO DIÁRIO NO TELEGRAM (2.33.0)
-   O texto é o mesmo do "Copiar" do dia no Histórico, completo (com lucro e custo) e sem os filtros da tela.
+   O texto tem os mesmos dados do "Copiar" do dia no Histórico, completo (com lucro e custo) e sem os filtros da tela;
+   2.35.0: formatado para o Telegram (textoTelegramDia).
    A cada sincronização, o aparelho manda ao Worker o texto de hoje e dos 2 dias anteriores, só quando mudou.
    O Worker envia às 22h (horário de Brasília) só para o gerente e, às 6h, edita a mensagem se o dia mudou depois
    (venda depois das 22h ou correção), com um aviso curto respondendo à mensagem editada.
    A chave do robô fica só no Worker (segredo TELEGRAM_TOKEN): nunca no app, no GitHub ou no chat.
    ========================================================= */
 const RESUMO_CHAVE = 'chinatown_resumo_enviado';
+/* 2.35.0: texto próprio do Telegram (formatado com HTML do Telegram: <b> e <i>). O "Copiar" do Histórico não muda.
+   Cada venda é um bloco (hora · forma · total, os itens e uma linha em itálico com lucro e custo); no fim, os totais do dia,
+   as formas de pagamento e as outras movimentações (compras, baixas…). Toda tag abre e fecha na mesma linha
+   (o Worker divide mensagens longas por linha). */
+function textoTelegramDia(data, itens, custos){
+  const esc = t=>String(t==null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const brl = v=>(v<0 ? '−' : '') + fmtBRL(Math.abs(cent(v)));
+  const sinal = v=>(v<0 ? '−' : '+') + fmtBRL(Math.abs(cent(v)));
+  const ents = entradasCopia(itens, custos), ds = dataDe(data);
+  const linhas = [`<b>Resumo de ${SEMANA_EXTENSO[ds.getDay()].toLowerCase()}, ${fmtData(data)}</b>`];
+  const vendas = ents.filter(e=>e.venda), outras = ents.filter(e=>!e.venda);
+  // agrupa por venda (recebimento de fiado fica num bloco próprio)
+  const grupos = [], porChave = new Map();
+  vendas.forEach(e=>{
+    const k = e.recebimento ? 'r:'+e.m.id : (e.m.vendaId ? 'v:'+e.m.vendaId : 'x:'+(e.m.id||grupos.length));
+    let g = porChave.get(k); if(!g){ g = { k, receb:!!e.recebimento, itens:[], hora:e.m.hora||'' }; porChave.set(k, g); grupos.push(g); }
+    g.itens.push(e); if(!g.hora && e.m.hora) g.hora = e.m.hora;
+  });
+  grupos.sort((a,b)=>(a.hora||'99').localeCompare(b.hora||'99'));
+  const nVendas = grupos.filter(g=>!g.receb && !g.itens.every(e=>e.devolucao)).length;
+  linhas.push('', `<b>Vendas: ${nVendas}</b>`);
+  grupos.forEach(g=>{
+    const m0 = g.itens[0].m, troca = g.itens.some(e=>e.devolucao), total = g.itens.reduce((t,e)=>t + (e.valor||0), 0);
+    const pend = g.itens.every(e=>e.pendAberta && !(e.k>0));
+    const forma = g.receb ? `Recebido · ${textoPagamentos(m0)}` : troca ? 'Troca' : pend ? 'a receber' : textoPagamentos(m0);
+    linhas.push('', `<b>${esc([g.hora, forma, brl(total)].filter(Boolean).join(' · '))}</b>`);
+    const nome = e=>esc((Math.abs(e.qtd||0)>1 ? Math.abs(e.qtd)+'× ' : '') + (g.receb ? String(e.nome).replace(/^Recebido:\s*/,'') : e.nome));
+    if(g.itens.length===1 && !troca) linhas.push(`• ${nome(g.itens[0])}`);
+    else g.itens.forEach(e=>linhas.push(`• ${e.devolucao ? 'Devolveu: ' : ''}${nome(e)} · ${esc(brl(e.valor||0))}`));
+    const lucro = g.itens.reduce((t,e)=>t + (e.lucro||0), 0), custo = g.itens.reduce((t,e)=>t + (e.custo||0), 0);
+    const extra = [`lucro ${sinal(lucro)}`, `custo ${brl(custo)}`];
+    if(m0.trocoEspecie>0) extra.push(`troco ${brl(m0.trocoEspecie)}`);
+    const rec = g.itens.find(e=>e.recebidaEm); if(rec) extra.push(`recebida em ${fmtData(rec.recebidaEm).slice(0,5)}`);
+    linhas.push(`<i>${esc(extra.join(' · '))}</i>`);
+  });
+  if(!grupos.length) linhas.push('Nenhuma venda.');
+  if(vendas.length){
+    const sk = c=>vendas.reduce((t,e)=>t + (e[c]||0)*e.k, 0);   // fiado conta no dia do recebimento (como o "Copiar")
+    const fat = cent(sk('valor')), lucro = cent(sk('lucro')), custo = cent(sk('custo'));
+    const pendente = cent(vendas.filter(e=>e.pendAberta).reduce((t,e)=>t + (e.valor||0)*(1-e.k), 0));
+    linhas.push('', '<b>Totais do dia</b>', `Vendas: <b>${esc(brl(fat))}</b>`,
+      `Lucro: <b>${esc(sinal(lucro))}</b>${fat>0 ? ` (${Math.round(lucro/fat*100)}%)` : ''}`, `Custo: ${esc(brl(custo))}`);
+    if(pendente>0.004) linhas.push(`A receber (fiado): ${esc(brl(pendente))}`);
+    const porForma = new Map();
+    vendas.forEach(e=>{ const v = (e.valor||0)*e.k; if(!v) return; partesPagamento(e.m).forEach(x=>{ const nm = x.id ? nomePagamentoDe(x.id, e.m) : 'Não informada'; porForma.set(nm, (porForma.get(nm)||0) + v*x.frac); }); });
+    const formas = [...porForma].filter(([,v])=>Math.abs(v)>0.004).sort((a,b)=>b[1]-a[1]);
+    if(formas.length) linhas.push('', '<b>Por forma de pagamento</b>', ...formas.map(([nm,v])=>`${esc(nm)}: ${esc(brl(v))}`));
+  }
+  if(outras.length){
+    linhas.push('', '<b>Outras movimentações</b>');
+    [...outras].sort((a,b)=>(a.m.hora||'99').localeCompare(b.m.hora||'99')).forEach(e=>{
+      const q = Math.abs(e.qtd||0) > 1 ? Math.abs(e.qtd)+'× ' : '';
+      linhas.push(esc([e.m.hora, `${rotuloMov(e.m)}: ${q}${e.nome}`, e.valor!=null ? brl(e.valor) : ''].filter(Boolean).join(' · ')));
+    });
+  }
+  return linhas.join('\n');
+}
 function resumoTextoDia(data, base, custos){
   const antes = semMascara; semMascara = true;   // valores reais, mesmo com o "olho" fechado
   try{
     const itens = (base || hxLinhasBase()).filter(l=>l.data===data && l.tipoF!=='inicial');   // como a tela sem filtros
-    return itens.length ? textoDoDia(data, itens, false, custos).texto : '';
+    return itens.length ? textoTelegramDia(data, itens, custos) : '';
   } finally { semMascara = antes; }
 }
 function resumoHash(t){ let h = 5381; for(let i=0;i<t.length;i++) h = ((h<<5) + h + t.charCodeAt(i)) | 0; return t.length + ':' + (h>>>0).toString(36); }
@@ -3983,7 +4041,7 @@ async function resumoPublicarAgora(){
   if(!mudou.length) return;
   resumoEnviando = true;
   try{
-    await syncReq('POST', '/resumo', { dias:mudou.map(({ dia, texto })=>({ dia, texto })) });
+    await syncReq('POST', '/resumo', { dias:mudou.map(({ dia, texto })=>({ dia, texto, html:true })) });   // 2.35.0: texto formatado
     mudou.forEach(x=>{ enviados[x.dia] = x.h; });
     Object.keys(enviados).forEach(k=>{ if(!dias.includes(k)) delete enviados[k]; });
     try{ localStorage.setItem(RESUMO_CHAVE, JSON.stringify(enviados)); }catch(e){}
@@ -4006,22 +4064,36 @@ async function tgRender(){
     el.innerHTML = `<div class="sy-status erro">Para mandar o resumo para mais de uma pessoa, publique no Cloudflare a versão nova do sync-worker.js.</div>`; return;
   }
   const quando = iso=>new Date(iso).toLocaleString('pt-BR',{ day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
-  const ult = (st.ultimos||[]).map(u=>`<li><b>${fmtData(u.dia)}</b> · ${u.enviadoEm ? `enviado ${quando(u.enviadoEm)} para ${u.pessoas} ${u.pessoas===1?'pessoa':'pessoas'}` : 'ainda não enviado (sai às 22h)'}</li>`).join('');
+  const ult = (st.ultimos||[]).slice(0, 7).map(u=>`<li><b>${fmtData(u.dia)}</b> · ${u.enviadoEm ? `enviado ${quando(u.enviadoEm)} para ${u.pessoas} ${u.pessoas===1?'pessoa':'pessoas'}` : 'ainda não enviado (sai às 22h)'}</li>`).join('');   // 2.35.1: até 7 dias
+  const pronto = ds.length > 0;
+  const status = `<div class="sy-status ${pronto ? 'ok' : ''}">${!st.robo ? 'O robô ainda não foi ligado: falta gravar a chave dele (TELEGRAM_TOKEN) no Worker.'
+      : !pronto ? 'Robô ligado. Falta incluir quem recebe: a pessoa toca em “Iniciar” na conversa com o robô e você inclui abaixo.'
+      : `Ligado: o resumo vai para ${ds.length} ${ds.length===1?'pessoa':'pessoas'} todo dia às 22h.`}</div>`;
+  // 2.35.1: de cima para baixo — Quem recebe (com "+ Incluir pessoa" dentro da lista) · situação · Últimos envios · botões de envio
   el.innerHTML = `
-    <div class="sy-status ${ds.length ? 'ok' : ''}">${!st.robo ? 'O robô ainda não foi ligado: falta gravar a chave dele (TELEGRAM_TOKEN) no Worker.'
-      : !ds.length ? 'Robô ligado. Falta incluir quem recebe: a pessoa toca em “Iniciar” na conversa com o robô e você inclui abaixo.'
-      : `Ligado: o resumo vai para ${ds.length} ${ds.length===1?'pessoa':'pessoas'} todo dia às 22h (máximo ${lim}).`}</div>
-    ${ds.length ? `<div class="tg-sub">Quem recebe</div><ul class="tg-conversas tg-destinos">${ds.map(d=>`<li>
+    ${pronto ? '' : status}
+    ${st.robo ? `<div class="tg-sub">Quem recebe <span class="tg-cont">${ds.length} de ${lim}</span></div>
+    <ul class="tg-conversas tg-destinos" id="tgLista">${ds.map(d=>`<li>
         <span class="tg-nome"><b>${escapar(d.nome||'Sem nome')}</b>${d.usuario ? ` <small>@${escapar(d.usuario)}</small>` : ''} <em class="tg-recebe">Recebe</em></span>
-        ${d.fixo ? '' : `<span class="tg-acoes"><button class="btn btn-claro btn-mini" onclick="tgTirar('${escapar(d.id)}')">Parar de enviar</button></span>`}</li>`).join('')}</ul>` : ''}
-    ${ult && ds.length ? `<ul class="tg-ultimos">${ult}</ul>` : ''}
-    <div class="cfg-acoes">
-      ${st.robo ? `<button class="btn btn-claro" onclick="tgProcurar()" ${ds.length>=lim ? 'disabled title="Limite de '+lim+' pessoas"' : ''}>${ds.length>=lim ? `Limite de ${lim} pessoas` : 'Incluir pessoa'}</button>` : ''}
-      ${ds.length ? `<button class="btn btn-claro" onclick="tgTeste()">Enviar teste</button>
-      <button class="btn btn-escuro" onclick="tgEnviarHoje()">Enviar resumo de hoje agora</button>` : ''}
-    </div>
-    <div id="tgConversas"></div>
-    ${ds.length ? '' : tgPassos()}`;
+        ${d.fixo ? '' : `<span class="tg-acoes"><button class="btn btn-claro btn-mini" onclick="tgTirar('${escapar(d.id)}')">Parar de enviar</button></span>`}</li>`).join('')}
+      ${tgLinhaIncluir(ds.length, lim)}
+    </ul>` : ''}
+    ${pronto ? status : ''}
+    ${pronto && ult ? `<div class="tg-sub">Últimos envios</div><ul class="tg-ultimos">${ult}</ul>` : ''}
+    ${pronto ? `<div class="cfg-acoes tg-acoes-fim">
+      <button class="btn btn-claro" onclick="tgTeste()">Enviar teste</button>
+      <button class="btn btn-escuro" onclick="tgEnviarHoje()">Enviar resumo de hoje agora</button>
+    </div>` : tgPassos()}`;
+}
+/* última linha da lista "Quem recebe": abre (dentro da própria lista) quem tocou em "Iniciar" e ainda não recebe */
+function tgLinhaIncluir(n, lim){
+  return n >= lim ? `<li class="tg-incluir tg-limite">Limite de ${lim} pessoas: tire alguém para incluir outra.</li>`
+    : `<li class="tg-incluir"><button type="button" class="tg-link" onclick="tgProcurar()">+ Incluir pessoa</button></li>`;
+}
+function tgFecharInclusao(){
+  const ul = document.getElementById('tgLista'); if(!ul) return;
+  ul.querySelectorAll('.tg-cand-cab, .tg-cand').forEach(x=>x.remove());
+  if(!ul.querySelector('.tg-incluir')) ul.insertAdjacentHTML('beforeend', tgLinhaIncluir(((tgStatus && tgStatus.destinos) || []).length, (tgStatus && tgStatus.limite) || 5));
 }
 function tgPassos(){
   return `<details class="tg-passos"><summary>Passo a passo para ligar</summary><ol>
@@ -4029,21 +4101,24 @@ function tgPassos(){
     <li>No Cloudflare, no Worker da sincronização: <b>Settings → Variables and Secrets → Add</b>, tipo <b>Secret</b>, nome <b>TELEGRAM_TOKEN</b>, valor = a chave. Não cole a chave em nenhum outro lugar.</li>
     <li>Publique a versão nova do <b>sync-worker.js</b> e, em <b>Settings → Triggers → Cron Triggers</b>, adicione <b>0 1 * * *</b> (22h de Brasília) e <b>0 9 * * *</b> (6h).</li>
     <li>Quem vai receber abre a conversa com o robô (link t.me/nome_do_robo) e toca em <b>Iniciar</b>.</li>
-    <li>Aqui, toque em <b>Incluir pessoa</b> e em <b>Incluir</b> no nome dela (até 5 pessoas). Depois, <b>Enviar teste</b>.</li></ol></details>`;
+    <li>Aqui, toque em <b>+ Incluir pessoa</b> e em <b>Incluir</b> no nome dela (até 5 pessoas). Depois, <b>Enviar teste</b>.</li></ol></details>`;
 }
 async function tgProcurar(){
-  const box = document.getElementById('tgConversas'); if(!box) return;
-  box.innerHTML = '<div class="dica">Procurando quem tocou em “Iniciar”…</div>';
+  const ul = document.getElementById('tgLista'); if(!ul) return;
+  ul.querySelectorAll('.tg-incluir, .tg-cand-cab, .tg-cand').forEach(x=>x.remove());
+  const cab = `<li class="tg-cand-cab"><span>Tocaram em “Iniciar” e ainda não recebem</span><button type="button" class="tg-link" onclick="tgFecharInclusao()">Fechar</button></li>`;
+  ul.insertAdjacentHTML('beforeend', cab + '<li class="tg-cand tg-cand-msg">Procurando…</li>');
   try{
     const r = await syncReq('GET', '/resumo/conversas');
     const ja = new Set(((tgStatus && tgStatus.destinos) || []).map(d=>String(d.id)));
     const lista = (r.conversas||[]).filter(c=>!ja.has(String(c.id)));
-    box.innerHTML = lista.length ? `<div class="tg-sub">Quem tocou em “Iniciar” e ainda não recebe</div><ul class="tg-conversas">${lista.map((c,i)=>`<li>
-        <span class="tg-nome"><b>${escapar(c.nome)}</b>${c.usuario ? ` <small>@${escapar(c.usuario)}</small>` : ''}</span>
-        <span class="tg-acoes"><button class="btn btn-escuro btn-mini" onclick="tgIncluir(${i})">Incluir</button></span></li>`).join('')}</ul>`
-      : '<div class="dica">Ninguém novo apareceu. Peça para a pessoa abrir a conversa com o robô e tocar em “Iniciar” (ou mandar um “oi”), e tente de novo.</div>';
     tgConversasLista = lista;
-  }catch(e){ box.innerHTML = `<div class="sy-status erro">${escapar(e.message)}</div>`; }
+    ul.querySelectorAll('.tg-cand').forEach(x=>x.remove());
+    ul.insertAdjacentHTML('beforeend', lista.length ? lista.map((c,i)=>`<li class="tg-cand">
+        <span class="tg-nome"><b>${escapar(c.nome)}</b>${c.usuario ? ` <small>@${escapar(c.usuario)}</small>` : ''}</span>
+        <span class="tg-acoes"><button class="btn btn-escuro btn-mini" onclick="tgIncluir(${i})">Incluir</button></span></li>`).join('')
+      : '<li class="tg-cand tg-cand-msg">Ninguém novo apareceu. Peça para a pessoa abrir a conversa com o robô e tocar em “Iniciar” (ou mandar um “oi”), e tente de novo.</li>');
+  }catch(e){ ul.querySelectorAll('.tg-cand').forEach(x=>x.remove()); ul.insertAdjacentHTML('beforeend', `<li class="tg-cand tg-cand-msg erro">${escapar(e.message)}</li>`); }
 }
 let tgConversasLista = [];
 function tgIncluir(i){
@@ -4067,7 +4142,7 @@ async function tgTeste(){
 async function tgEnviarHoje(){
   try{
     await resumoPublicarAgora();
-    const r = await syncReq('POST', '/resumo/enviar', { dia:hoje(), texto:resumoTextoDia(hoje()) });
+    const r = await syncReq('POST', '/resumo/enviar', { dia:hoje(), texto:resumoTextoDia(hoje()), html:true });
     toast((r.igual ? 'O resumo de hoje já está no Telegram, igual.' : r.editado ? 'Resumo de hoje atualizado no Telegram.' : 'Resumo de hoje enviado no Telegram.')
       + ((r.falhas||[]).length ? ` Não foi para: ${r.falhas.join(', ')}.` : ''));
     registrarLog('sistema', 'Resumo do Telegram enviado agora', fmtData(hoje()));
