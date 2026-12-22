@@ -26,6 +26,7 @@ Expansão para outras lojas (anotado em 02/12/2026):
   - Pode mexer nas configurações da loja: módulos (Serviços, Promoções, Combos e Kits e outros ajustes da loja), backups e outras opções de sistema que venham depois.
   - **Não pode** alterar dados da loja (preços, custos, estoque, vendas e outras edições): essas ações sempre pedem a **senha do gerente**, que o Operador nunca vê.
   - Não aparece na lista de "Aparelhos conectados" da loja.
+- **Resumo do Telegram em grupo**: para outra loja, o robô pode mandar o resumo do dia num grupo do Telegram com as pessoas da loja. É mais simples de configurar, mas todos do grupo veem o mesmo texto: é preciso escolher se o grupo recebe lucro e custo.
 - **Vale-compra (ou vale-troca)**: código de barras de uso único com um valor, impresso em etiqueta para entregar ao cliente. Serve para a sobra de uma troca e para promoções, como sorteios de vale-compra na loja. No PDV, é bipado como forma de pagamento e deixa de valer depois de usado.
 - **Backup automático no Google Drive** (Google Apps Script): cópia diária ou semanal dos dados de cada loja numa pasta do Drive, com limpeza dos arquivos antigos e aviso por e-mail em caso de falha. Já pensado para várias lojas.
 - **Numeração das vendas**: cada venda com um número curto (ex.: 2612-014), para achar uma venda no Histórico, citar num recibo e ligar troca e fiado à venda original.
@@ -43,6 +44,23 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 - Exportação em `.ofx`.
 - Registro do tipo de recebimento na saída (venda em espécie, cartão de crédito, Pix, conta bancária em que foi recebido etc.).
 - Emissão/registro de recibo fiscal.
+
+---
+
+## [2.34.0] - 2026-12-21
+
+### Adicionado
+
+- **Resumo diário no Telegram para até 5 pessoas.** Todas recebem o mesmo resumo completo, com lucro e custo. Só o aparelho Gerente inclui e tira pessoas, então ele decide quem pode ver os dados.
+  - Em Sistema → Resumo diário no Telegram, a lista **"Quem recebe"** mostra cada pessoa com a marca "Recebe" e o botão **"Parar de enviar"**, que avisa a pessoa no Telegram.
+  - **"Incluir pessoa"** mostra só quem tocou em "Iniciar" e ainda não recebe. Com 5 pessoas, aparece "Limite de 5 pessoas".
+  - "Enviar teste" e "Enviar resumo de hoje agora" vão para todos da lista. Às 6h, a atualização edita a mensagem de cada pessoa e manda o aviso curto para todos.
+
+### Alterado
+
+- Quem já recebia o resumo (2.33) entra sozinho na lista, e a mensagem de hoje dele continua podendo ser atualizada às 6h.
+- O robô responde ao "Iniciar" olhando a lista: quem recebe ouve "Você já está recebendo…".
+- Precisa publicar o `sync-worker.js` novo.
 
 ---
 

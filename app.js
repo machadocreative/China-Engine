@@ -1,7 +1,7 @@
 /* =========================================================
    CONFIGURAÇÃO
    ========================================================= */
-const VERSAO = '2.33.1';
+const VERSAO = '2.34.0';
 const CHAVE = 'chinatown_estoque_v1';
 
 /* Senha do gerente para alterar preço (na saída e na edição do produto).
@@ -3978,75 +3978,98 @@ async function resumoPublicarAgora(){
   let enviados = {}; try{ enviados = JSON.parse(localStorage.getItem(RESUMO_CHAVE)||'{}') || {}; }catch(e){}
   const base = hxLinhasBase(), custos = custosFIFO();
   const dias = [0,1,2].map(n=>{ const d = dataDe(hoje()); d.setDate(d.getDate()-n); return isoDe(d); });
-  const mudou = dias.map(dia=>({ dia, texto:resumoTextoDia(dia, base, custos) })).filter(x=>enviados[x.dia]!==resumoHash(x.texto));
+  const mudou = dias.map(dia=>{ const texto = resumoTextoDia(dia, base, custos); return { dia, texto, h:resumoHash(texto) }; })
+    .filter(x=>enviados[x.dia]!==x.h);
   if(!mudou.length) return;
   resumoEnviando = true;
   try{
-    await syncReq('POST', '/resumo', { dias:mudou });
-    mudou.forEach(x=>{ enviados[x.dia] = resumoHash(x.texto); });
+    await syncReq('POST', '/resumo', { dias:mudou.map(({ dia, texto })=>({ dia, texto })) });
+    mudou.forEach(x=>{ enviados[x.dia] = x.h; });
     Object.keys(enviados).forEach(k=>{ if(!dias.includes(k)) delete enviados[k]; });
     try{ localStorage.setItem(RESUMO_CHAVE, JSON.stringify(enviados)); }catch(e){}
   }catch(e){ /* Worker antigo (sem a rota) ou sem internet: tenta na próxima sincronização */ }
   finally{ resumoEnviando = false; }
 }
-/* Bloco em Sistema (só Gerente) */
+/* Bloco em Sistema (só Gerente). 2.34.0: lista de até 5 pessoas, todas com o resumo completo (o Gerente decide quem) */
+let tgStatus = null;
 async function tgRender(){
   const el = document.getElementById('cfgTelegram'); if(!el) return;
   if(!Sync.conectado()){ el.innerHTML = '<div class="sy-status">Conecte este aparelho à sincronização para configurar o resumo diário.</div>'; return; }
   el.innerHTML = '<div class="sy-status">Consultando o Worker…</div>';
-  let st;
-  try{ st = await syncReq('GET', '/resumo/status'); }
+  try{ tgStatus = await syncReq('GET', '/resumo/status'); }
   catch(e){
     el.innerHTML = `<div class="sy-status erro">${escapar(e.codigo==='rota' ? 'Para usar o resumo no Telegram, publique no Cloudflare a versão nova do sync-worker.js (veja o passo a passo abaixo).' : e.codigo==='nivel' ? 'Só o aparelho Gerente configura o resumo diário.' : e.message)}</div>${tgPassos()}`;
     return;
   }
-  const ult = (st.ultimos||[]).map(u=>`<li><b>${fmtData(u.dia)}</b> · ${u.enviadoEm ? 'enviado '+new Date(u.enviadoEm).toLocaleString('pt-BR',{ day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : 'ainda não enviado'}${u.partes>1 ? ` · ${u.partes} mensagens` : ''}</li>`).join('');
-  const pronto = st.robo && st.conversa;
+  const st = tgStatus, ds = st.destinos || [], lim = st.limite || 5;
+  if(!ds.length && st.conversa){   // Worker da 2.33 (um destinatário só): pede para publicar o novo
+    el.innerHTML = `<div class="sy-status erro">Para mandar o resumo para mais de uma pessoa, publique no Cloudflare a versão nova do sync-worker.js.</div>`; return;
+  }
+  const quando = iso=>new Date(iso).toLocaleString('pt-BR',{ day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
+  const ult = (st.ultimos||[]).map(u=>`<li><b>${fmtData(u.dia)}</b> · ${u.enviadoEm ? `enviado ${quando(u.enviadoEm)} para ${u.pessoas} ${u.pessoas===1?'pessoa':'pessoas'}` : 'ainda não enviado (sai às 22h)'}</li>`).join('');
   el.innerHTML = `
-    <div class="sy-status ${pronto ? 'ok' : ''}">${!st.robo ? 'O robô ainda não foi ligado: falta gravar a chave dele (TELEGRAM_TOKEN) no Worker.'
-      : !st.conversa ? 'Robô ligado. Falta escolher quem recebe: o gerente toca em “Iniciar” na conversa com o robô e você escolhe abaixo.'
-      : `Ligado: o resumo vai para <b>${escapar(st.conversaNome || 'a conversa escolhida')}</b> todo dia às 22h.`}</div>
-    ${ult ? `<ul class="tg-ultimos">${ult}</ul>` : ''}
+    <div class="sy-status ${ds.length ? 'ok' : ''}">${!st.robo ? 'O robô ainda não foi ligado: falta gravar a chave dele (TELEGRAM_TOKEN) no Worker.'
+      : !ds.length ? 'Robô ligado. Falta incluir quem recebe: a pessoa toca em “Iniciar” na conversa com o robô e você inclui abaixo.'
+      : `Ligado: o resumo vai para ${ds.length} ${ds.length===1?'pessoa':'pessoas'} todo dia às 22h (máximo ${lim}).`}</div>
+    ${ds.length ? `<div class="tg-sub">Quem recebe</div><ul class="tg-conversas tg-destinos">${ds.map(d=>`<li>
+        <span class="tg-nome"><b>${escapar(d.nome||'Sem nome')}</b>${d.usuario ? ` <small>@${escapar(d.usuario)}</small>` : ''} <em class="tg-recebe">Recebe</em></span>
+        ${d.fixo ? '' : `<span class="tg-acoes"><button class="btn btn-claro btn-mini" onclick="tgTirar('${escapar(d.id)}')">Parar de enviar</button></span>`}</li>`).join('')}</ul>` : ''}
+    ${ult && ds.length ? `<ul class="tg-ultimos">${ult}</ul>` : ''}
     <div class="cfg-acoes">
-      ${st.robo ? `<button class="btn btn-claro" onclick="tgProcurar()">${st.conversa ? 'Trocar quem recebe' : 'Escolher quem recebe'}</button>` : ''}
-      ${pronto ? `<button class="btn btn-claro" onclick="tgTeste()">Enviar teste</button>
+      ${st.robo ? `<button class="btn btn-claro" onclick="tgProcurar()" ${ds.length>=lim ? 'disabled title="Limite de '+lim+' pessoas"' : ''}>${ds.length>=lim ? `Limite de ${lim} pessoas` : 'Incluir pessoa'}</button>` : ''}
+      ${ds.length ? `<button class="btn btn-claro" onclick="tgTeste()">Enviar teste</button>
       <button class="btn btn-escuro" onclick="tgEnviarHoje()">Enviar resumo de hoje agora</button>` : ''}
     </div>
     <div id="tgConversas"></div>
-    ${pronto ? '' : tgPassos()}`;
+    ${ds.length ? '' : tgPassos()}`;
 }
 function tgPassos(){
   return `<details class="tg-passos"><summary>Passo a passo para ligar</summary><ol>
     <li>No Telegram, abra o <b>@BotFather</b>, mande <b>/newbot</b>, escolha um nome e um nome de usuário pouco óbvio (terminado em “bot”). Ele responde com a <b>chave</b> do robô.</li>
     <li>No Cloudflare, no Worker da sincronização: <b>Settings → Variables and Secrets → Add</b>, tipo <b>Secret</b>, nome <b>TELEGRAM_TOKEN</b>, valor = a chave. Não cole a chave em nenhum outro lugar.</li>
     <li>Publique a versão nova do <b>sync-worker.js</b> e, em <b>Settings → Triggers → Cron Triggers</b>, adicione <b>0 1 * * *</b> (22h de Brasília) e <b>0 9 * * *</b> (6h).</li>
-    <li>O gerente abre a conversa com o robô (link t.me/nome_do_robo) e toca em <b>Iniciar</b>.</li>
-    <li>Aqui, toque em <b>Escolher quem recebe</b> e escolha o gerente. Depois, <b>Enviar teste</b>.</li></ol></details>`;
+    <li>Quem vai receber abre a conversa com o robô (link t.me/nome_do_robo) e toca em <b>Iniciar</b>.</li>
+    <li>Aqui, toque em <b>Incluir pessoa</b> e em <b>Incluir</b> no nome dela (até 5 pessoas). Depois, <b>Enviar teste</b>.</li></ol></details>`;
 }
 async function tgProcurar(){
   const box = document.getElementById('tgConversas'); if(!box) return;
   box.innerHTML = '<div class="dica">Procurando quem tocou em “Iniciar”…</div>';
   try{
     const r = await syncReq('GET', '/resumo/conversas');
-    box.innerHTML = (r.conversas||[]).length ? `<ul class="tg-conversas">${r.conversas.map(c=>`<li><span><b>${escapar(c.nome)}</b>${c.usuario ? ` <small>@${escapar(c.usuario)}</small>` : ''}</span>
-        <button class="btn btn-escuro btn-mini" onclick="tgEscolher('${escapar(String(c.id))}', '${escapar(c.nome).replace(/'/g,'&#39;')}')">Enviar para esta pessoa</button></li>`).join('')}</ul>`
-      : '<div class="dica">Ninguém apareceu ainda. Peça ao gerente para abrir a conversa com o robô e tocar em “Iniciar” (ou mandar um “oi”), e tente de novo.</div>';
+    const ja = new Set(((tgStatus && tgStatus.destinos) || []).map(d=>String(d.id)));
+    const lista = (r.conversas||[]).filter(c=>!ja.has(String(c.id)));
+    box.innerHTML = lista.length ? `<div class="tg-sub">Quem tocou em “Iniciar” e ainda não recebe</div><ul class="tg-conversas">${lista.map((c,i)=>`<li>
+        <span class="tg-nome"><b>${escapar(c.nome)}</b>${c.usuario ? ` <small>@${escapar(c.usuario)}</small>` : ''}</span>
+        <span class="tg-acoes"><button class="btn btn-escuro btn-mini" onclick="tgIncluir(${i})">Incluir</button></span></li>`).join('')}</ul>`
+      : '<div class="dica">Ninguém novo apareceu. Peça para a pessoa abrir a conversa com o robô e tocar em “Iniciar” (ou mandar um “oi”), e tente de novo.</div>';
+    tgConversasLista = lista;
   }catch(e){ box.innerHTML = `<div class="sy-status erro">${escapar(e.message)}</div>`; }
 }
-function tgEscolher(id, nome){
-  pedirConfirmacao(`O resumo diário vai ser enviado só para ${nome}. Confirmar?`, async ()=>{
-    try{ await syncReq('POST', '/resumo/conversa', { id, nome }); toast('Pronto. Uma mensagem de confirmação foi enviada no Telegram.'); registrarLog('sistema', 'Resumo do Telegram: destinatário escolhido', nome); tgRender(); }
+let tgConversasLista = [];
+function tgIncluir(i){
+  const c = tgConversasLista[i]; if(!c) return;
+  pedirConfirmacao(`${c.nome} vai receber o resumo completo do dia (com lucro e custo) às 22h. Confirmar?`, async ()=>{
+    try{ await syncReq('POST', '/resumo/destino', { id:String(c.id), nome:c.nome, usuario:c.usuario||'' });
+      toast(`${c.nome} incluído(a). Uma mensagem de confirmação foi enviada no Telegram.`); registrarLog('sistema', 'Resumo do Telegram: pessoa incluída', c.nome); tgRender(); }
     catch(e){ toast(e.message); }
-  }, 'Quem recebe o resumo', 'Confirmar', 'Voltar');
+  }, 'Incluir no resumo diário', 'Incluir', 'Voltar');
+}
+function tgTirar(id){
+  const d = ((tgStatus && tgStatus.destinos) || []).find(x=>String(x.id)===String(id)); if(!d) return;
+  pedirConfirmacao(`Parar de enviar o resumo do dia para ${d.nome}? A pessoa recebe um aviso no Telegram.`, async ()=>{
+    try{ await syncReq('DELETE', '/resumo/destino', { id:String(id) }); toast(`${d.nome} não recebe mais o resumo.`); registrarLog('sistema', 'Resumo do Telegram: pessoa retirada', d.nome); tgRender(); }
+    catch(e){ toast(e.message); }
+  }, 'Parar de enviar', 'Parar de enviar', 'Voltar');
 }
 async function tgTeste(){
-  try{ await syncReq('POST', '/resumo/teste'); toast('Teste enviado no Telegram.'); }catch(e){ toast(e.message); }
+  try{ const r = await syncReq('POST', '/resumo/teste'); toast((r.falhas||[]).length ? `Teste enviado, menos para: ${r.falhas.join(', ')}.` : `Teste enviado para ${r.pessoas||1} ${(r.pessoas||1)===1?'pessoa':'pessoas'}.`); }catch(e){ toast(e.message); }
 }
 async function tgEnviarHoje(){
   try{
     await resumoPublicarAgora();
     const r = await syncReq('POST', '/resumo/enviar', { dia:hoje(), texto:resumoTextoDia(hoje()) });
-    toast(r.igual ? 'O resumo de hoje já está no Telegram, igual.' : r.editado ? 'Resumo de hoje atualizado no Telegram.' : 'Resumo de hoje enviado no Telegram.');
+    toast((r.igual ? 'O resumo de hoje já está no Telegram, igual.' : r.editado ? 'Resumo de hoje atualizado no Telegram.' : 'Resumo de hoje enviado no Telegram.')
+      + ((r.falhas||[]).length ? ` Não foi para: ${r.falhas.join(', ')}.` : ''));
     registrarLog('sistema', 'Resumo do Telegram enviado agora', fmtData(hoje()));
     tgRender();
   }catch(e){ toast(e.message); }

@@ -74,16 +74,18 @@
      POST  /curtir      { para: <id do aparelho que vendeu>, ref } → avisa esse aparelho: "Fulano mandou um curtir pela venda!"
    Resumo diário no Telegram (2.33.0):
      Segredo a cadastrar:  TELEGRAM_TOKEN  a chave que o @BotFather dá ao criar o robô (nunca no código nem no GitHub)
-     Opcional:             TELEGRAM_CHAT_ID  quem recebe (sem ele, vale o que o Gerente escolhe no app)
+     Opcional:             TELEGRAM_CHAT_ID  alguém que sempre recebe; o resto o Gerente escolhe no app
      Cron Triggers (Settings → Triggers):  0 1 * * *  (22h de Brasília: envia o dia)  e  0 9 * * *  (6h: atualiza
                            a mensagem dos 2 dias anteriores se o texto mudou depois do envio, e avisa com uma resposta curta)
-     POST /resumo               { dias:[{ dia, texto }] } texto do dia (o mesmo do "Copiar" do Histórico), enviado pelos
+     POST /resumo               { dias:[{ dia, texto }] } texto do dia (o mesmo do "Copiar" do Histórico, completo), enviado pelos
                                 aparelhos a cada sincronização (hoje e os 2 dias anteriores; Só consulta não envia)
+     2.34.0: até 5 pessoas recebem o resumo (todas o mesmo texto completo; o Gerente decide quem).
      GET  /resumo/status        (Gerente) se o robô e o destinatário estão prontos + últimos envios
      GET  /resumo/conversas     (Gerente) quem tocou em "Iniciar" na conversa com o robô
-     POST /resumo/conversa      (Gerente) { id, nome } escolhe quem recebe (manda uma mensagem de confirmação)
-     POST /resumo/teste         (Gerente) mensagem de teste
-     POST /resumo/enviar        (Gerente) { dia, texto? } envia agora (se o dia já foi enviado, edita a mesma mensagem)
+     POST   /resumo/destino     (Gerente) { id, nome, usuario? } inclui a pessoa (até 5)
+     DELETE /resumo/destino     (Gerente) { id } para de enviar para a pessoa (ela recebe um aviso)
+     POST /resumo/teste         (Gerente) mensagem de teste para todos da lista
+     POST /resumo/enviar        (Gerente) { dia, texto? } envia agora para todos (quem já recebeu o dia tem a mensagem editada)
      POST /telegram             (2.33.1; sem senha: chamado pelo próprio Telegram, conferido pelo cabeçalho secreto)
                                 recebe as mensagens enviadas ao robô: guarda quem tocou em "Iniciar" (as 20 conversas mais
                                 recentes) e responde com uma confirmação. O Worker liga isso sozinho (setWebhook) quando o
@@ -526,27 +528,30 @@ export default {
         return responder(200, { ok: true });
       }
 
-      // ----- 2.33.0: resumo diário no Telegram -----
+      // ----- 2.33.0: resumo diário no Telegram (2.34.0: até 5 pessoas, todas com o resumo completo) -----
       if (caminho === '/resumo' || caminho.startsWith('/resumo/')) {
         if (req.method === 'POST' && caminho === '/resumo') {
           if (nivel === 'consulta') return responder(403, { erro: 'nivel', mensagem: 'Aparelho só de consulta.' });
           let corpo; try { corpo = await req.json(); } catch (e) { return responder(400, { erro: 'json', mensagem: 'Dados inválidos.' }); }
-          const validos = new Set([0, -1, -2, -3].map(diaBR));
+          const validos = new Set([0, -1, -2, -3].map(d => diaBR(d)));
           const dias = (Array.isArray(corpo && corpo.dias) ? corpo.dias : []).filter(x => x && validos.has(String(x.dia))).slice(0, 4);
           const agora = new Date().toISOString();
           if (dias.length) await env.DB.batch(dias.map(x => env.DB.prepare(
-            'INSERT INTO resumos (dia, texto, atualizado_em) VALUES (?, ?, ?) ON CONFLICT(dia) DO UPDATE SET texto = excluded.texto, atualizado_em = excluded.atualizado_em WHERE resumos.texto IS NOT excluded.texto'
+            'INSERT INTO resumos (dia, texto, atualizado_em) VALUES (?, ?, ?) ON CONFLICT(dia) DO UPDATE SET texto = excluded.texto, atualizado_em = excluded.atualizado_em'
           ).bind(String(x.dia), String(x.texto || '').slice(0, 40000), agora)));
           return responder(200, { ok: true, recebidos: dias.map(x => x.dia) });
         }
         if (!gerente) return responder(403, { erro: 'nivel', mensagem: 'Só o aparelho Gerente configura o resumo diário.' });
         if (req.method === 'GET' && caminho === '/resumo/status') {
-          const conversa = await tgConversa(env, env.DB);
           let aviso = null;
           if (env.TELEGRAM_TOKEN) { try { await tgWebhookGarantir(env, env.DB, url.origin); } catch (e) { aviso = 'O robô não conseguiu ligar as respostas automáticas: ' + e.message; } }
-          const { results } = await env.DB.prepare('SELECT dia, enviado_em, msgs FROM resumos ORDER BY dia DESC LIMIT 4').all();
-          return responder(200, { robo: !!env.TELEGRAM_TOKEN, conversa: !!(conversa && conversa.id), conversaNome: conversa ? conversa.nome : null,
-            ultimos: results.map(r => ({ dia: r.dia, enviadoEm: r.enviado_em || null, partes: r.msgs ? JSON.parse(r.msgs).length : 0 })), aviso });
+          const destinos = await tgDestinos(env, env.DB);
+          const { results } = await env.DB.prepare('SELECT dia, COUNT(*) AS pessoas, MAX(enviado_em) AS enviado_em FROM resumos_msgs GROUP BY dia ORDER BY dia DESC LIMIT 4').all();
+          const ult = new Map(results.map(r => [r.dia, r]));
+          const dias = [0, -1, -2, -3].map(d => diaBR(d)).filter((d, i) => i === 0 || ult.has(d));
+          return responder(200, { robo: !!env.TELEGRAM_TOKEN, limite: TG_MAX_DESTINOS,
+            destinos: destinos.map(d => ({ id: d.id, nome: d.nome, usuario: d.usuario || '', fixo: !!d.fixo })),
+            ultimos: dias.map(d => ({ dia: d, enviadoEm: ult.has(d) ? ult.get(d).enviado_em : null, pessoas: ult.has(d) ? ult.get(d).pessoas : 0 })), aviso });
         }
         if (!env.TELEGRAM_TOKEN) return responder(400, { erro: 'telegram', mensagem: 'Falta a chave do robô (TELEGRAM_TOKEN) no Worker.' });
         if (req.method === 'GET' && caminho === '/resumo/conversas') {
@@ -562,25 +567,46 @@ export default {
           }
           return responder(200, { conversas: [...vistos.values()] });
         }
-        if (req.method === 'POST' && caminho === '/resumo/conversa') {
+        // incluir uma pessoa  { id, nome, usuario? }  (/resumo/conversa = mesma coisa, rota da 2.33.0)
+        if (req.method === 'POST' && (caminho === '/resumo/destino' || caminho === '/resumo/conversa')) {
           let corpo; try { corpo = await req.json(); } catch (e) { return responder(400, { erro: 'json', mensagem: 'Dados inválidos.' }); }
-          const id = String(corpo && corpo.id || ''), nome = String(corpo && corpo.nome || '').slice(0, 60);
+          const id = String(corpo && corpo.id || ''), nome = String(corpo && corpo.nome || '').slice(0, 60), usuario = String(corpo && corpo.usuario || '').slice(0, 40);
           if (!/^-?\d{1,20}$/.test(id)) return responder(400, { erro: 'dados', mensagem: 'Conversa inválida.' });
+          const destinos = await tgDestinos(env, env.DB), ja = destinos.find(d => d.id === id);
+          if (ja && ja.fixo) return responder(400, { erro: 'dados', mensagem: 'Essa pessoa está definida no Worker (TELEGRAM_CHAT_ID).' });
+          if (!ja && destinos.length >= TG_MAX_DESTINOS) return responder(400, { erro: 'limite', mensagem: `O resumo vai para no máximo ${TG_MAX_DESTINOS} pessoas. Tire alguém antes de incluir outra.` });
+          if (ja) return responder(200, { ok: true, ja: true });
           await tg(env, 'sendMessage', { chat_id: id, text: 'Pronto! A partir de hoje, o resumo do dia da loja chega aqui às 22h.' });
-          await env.DB.prepare("INSERT INTO meta (chave, valor) VALUES ('telegram_conversa', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").bind(JSON.stringify({ id, nome })).run();
-          await logEvento(env.DB, { ...quem, tipo: 'seguranca', acao: 'Resumo do Telegram: destinatário', detalhe: nome || id });
+          await env.DB.prepare("INSERT INTO telegram_destinos (id, nome, usuario, tipo, incluido_em) VALUES (?, ?, ?, 'completo', ?) ON CONFLICT(id) DO NOTHING")
+            .bind(id, nome || id, usuario, new Date().toISOString()).run();
+          await logEvento(env.DB, { ...quem, tipo: 'seguranca', acao: 'Resumo do Telegram: pessoa incluída', detalhe: nome || id });
           return responder(200, { ok: true });
         }
-        const conversa = await tgConversa(env, env.DB);
-        if (!conversa) return responder(400, { erro: 'telegram', mensagem: 'Escolha antes quem recebe o resumo.' });
-        if (req.method === 'POST' && caminho === '/resumo/teste') {
-          await tg(env, 'sendMessage', { chat_id: conversa.id, text: 'Teste do China Engine: o resumo diário da loja chega aqui às 22h.' });
+        if (req.method === 'DELETE' && caminho === '/resumo/destino') {
+          let corpo; try { corpo = await req.json(); } catch (e) { return responder(400, { erro: 'json', mensagem: 'Dados inválidos.' }); }
+          const id = String(corpo && corpo.id || '');
+          const d = (await tgDestinos(env, env.DB)).find(x => x.id === id);
+          if (!d) return responder(404, { erro: 'dados', mensagem: 'Essa pessoa já não recebe o resumo.' });
+          if (d.fixo) return responder(400, { erro: 'dados', mensagem: 'Essa pessoa está definida no Worker (TELEGRAM_CHAT_ID): tire de lá.' });
+          await env.DB.batch([
+            env.DB.prepare('DELETE FROM telegram_destinos WHERE id = ?').bind(id),
+            env.DB.prepare('DELETE FROM resumos_msgs WHERE chat_id = ?').bind(id)
+          ]);
+          try { await tg(env, 'sendMessage', { chat_id: id, text: 'Você não vai mais receber o resumo do dia da loja.' }); } catch (e) { /* a pessoa pode ter bloqueado o robô */ }
+          await logEvento(env.DB, { ...quem, tipo: 'seguranca', acao: 'Resumo do Telegram: pessoa retirada', detalhe: d.nome || id });
           return responder(200, { ok: true });
+        }
+        const destinos = await tgDestinos(env, env.DB);
+        if (!destinos.length) return responder(400, { erro: 'telegram', mensagem: 'Inclua antes quem recebe o resumo.' });
+        if (req.method === 'POST' && caminho === '/resumo/teste') {
+          const r = await Promise.allSettled(destinos.map(d => tg(env, 'sendMessage', { chat_id: d.id, text: 'Teste do China Engine: o resumo diário da loja chega aqui às 22h.' })));
+          const falhas = destinos.filter((d, i) => r[i].status === 'rejected').map(d => d.nome);
+          return responder(200, { ok: true, pessoas: destinos.length, falhas });
         }
         if (req.method === 'POST' && caminho === '/resumo/enviar') {
           let corpo; try { corpo = await req.json(); } catch (e) { corpo = {}; }
           const dia = String(corpo && corpo.dia || diaBR(0));
-          if (![0, -1, -2].map(diaBR).includes(dia)) return responder(400, { erro: 'dados', mensagem: 'Só dá para enviar hoje e os 2 dias anteriores.' });
+          if (![0, -1, -2].map(d => diaBR(d)).includes(dia)) return responder(400, { erro: 'dados', mensagem: 'Só dá para enviar hoje e os 2 dias anteriores.' });
           if (typeof corpo.texto === 'string')
             await env.DB.prepare('INSERT INTO resumos (dia, texto, atualizado_em) VALUES (?, ?, ?) ON CONFLICT(dia) DO UPDATE SET texto = excluded.texto, atualizado_em = excluded.atualizado_em')
               .bind(dia, corpo.texto.slice(0, 40000), new Date().toISOString()).run();
@@ -630,6 +656,12 @@ async function prepararTabelas(db) {
   await db.prepare('CREATE TABLE IF NOT EXISTS resumos (dia TEXT PRIMARY KEY, texto TEXT, atualizado_em TEXT, msgs TEXT, msg_hash TEXT, enviado_em TEXT)').run();
   // 2.33.1: quem conversou com o robô (para escolher quem recebe) e a última resposta (no máximo 1 por minuto)
   await db.prepare('CREATE TABLE IF NOT EXISTS telegram_chats (id TEXT PRIMARY KEY, nome TEXT, usuario TEXT, visto_em TEXT, respondido_em INTEGER)').run();
+  // 2.34.0: até 5 pessoas recebem o resumo completo; mensagens enviadas por dia e por pessoa (para editar às 6h).
+  // (a coluna tipo fica sempre 'completo': não há resumos diferentes por pessoa)
+  await db.batch([
+    db.prepare('CREATE TABLE IF NOT EXISTS telegram_destinos (id TEXT PRIMARY KEY, nome TEXT, usuario TEXT, tipo TEXT, incluido_em TEXT)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS resumos_msgs (dia TEXT NOT NULL, chat_id TEXT NOT NULL, msgs TEXT, msg_hash TEXT, enviado_em TEXT, PRIMARY KEY (dia, chat_id))')
+  ]);
   try { await db.prepare('ALTER TABLE pareamentos ADD COLUMN vincular INTEGER DEFAULT 0').run(); } catch (e) { /* a coluna já existe */ }
   // 2.15.0: o "Gerente" conectado pelo QR na 2.14.0 vira Administrador (uma vez só). Quem usa a SENHA_SYNC continua Gerente.
   const migrado = await db.prepare("SELECT valor FROM meta WHERE chave = 'niveis'").first();
@@ -849,10 +881,27 @@ async function tg(env, metodo, corpo) {
   }
   return j.result;
 }
-async function tgConversa(env, db) {
-  if (env.TELEGRAM_CHAT_ID) return { id: String(env.TELEGRAM_CHAT_ID), nome: 'definido no Worker' };
-  const r = await db.prepare("SELECT valor FROM meta WHERE chave = 'telegram_conversa'").first();
-  try { return r ? JSON.parse(r.valor) : null; } catch (e) { return null; }
+const TG_MAX_DESTINOS = 5;
+/* Quem recebe (2.34.0, até 5 pessoas, todas com o resumo completo). Na primeira vez, o destinatário único da 2.33 vira o 1º
+   da lista, com as mensagens já enviadas. TELEGRAM_CHAT_ID (opcional, no Worker) entra na lista e não sai pelo app. */
+async function tgDestinos(env, db) {
+  let { results } = await db.prepare('SELECT id, nome, usuario FROM telegram_destinos ORDER BY incluido_em').all();
+  if (!results.length) {
+    const m = await db.prepare("SELECT valor FROM meta WHERE chave = 'telegram_conversa'").first();
+    let antigo = null; try { antigo = m ? JSON.parse(m.valor) : null; } catch (e) { /* inválido */ }
+    if (antigo && antigo.id) {
+      await db.batch([
+        db.prepare("INSERT OR IGNORE INTO telegram_destinos (id, nome, usuario, tipo, incluido_em) VALUES (?, ?, '', 'completo', ?)").bind(String(antigo.id), antigo.nome || '', new Date().toISOString()),
+        db.prepare('INSERT OR IGNORE INTO resumos_msgs (dia, chat_id, msgs, msg_hash, enviado_em) SELECT dia, ?, msgs, msg_hash, enviado_em FROM resumos WHERE msgs IS NOT NULL').bind(String(antigo.id)),
+        db.prepare("DELETE FROM meta WHERE chave = 'telegram_conversa'")
+      ]);
+      results = (await db.prepare('SELECT id, nome, usuario FROM telegram_destinos ORDER BY incluido_em').all()).results;
+    }
+  }
+  const lista = results.slice();
+  if (env.TELEGRAM_CHAT_ID && !lista.some(d => d.id === String(env.TELEGRAM_CHAT_ID)))
+    lista.unshift({ id: String(env.TELEGRAM_CHAT_ID), nome: 'Definido no Worker', usuario: '', fixo: true });
+  return lista;
 }
 /* dia de Brasília (AAAA-MM-DD), com deslocamento em dias */
 function diaBR(desloc, base) {
@@ -876,43 +925,56 @@ function tgPartes(texto) {
   if (atual || !partes.length) partes.push(atual);
   return partes;
 }
-/* Envia o resumo do dia; se ele já foi enviado e o texto mudou, edita a(s) mesma(s) mensagem(ns) e avisa com uma resposta curta.
-   modo: 'agenda' (22h) · 'conferir' (6h) · 'manual' (botão no app). soSeEnviado: só mexe se o dia já tiver sido enviado. */
+/* Envia o resumo do dia (o mesmo texto completo) para cada pessoa da lista. Se o dia já foi enviado para a pessoa e o texto mudou,
+   edita a(s) mesma(s) mensagem(ns) e avisa com uma resposta curta (editar não notifica no Telegram).
+   modo: 'agenda' (22h) · 'conferir' (6h) · 'manual' (botão no app). soSeEnviado: só mexe em quem já recebeu o dia. */
 async function resumoEnviar(env, db, dia, modo, soSeEnviado) {
-  try {
-    const conversa = await tgConversa(env, db);
-    if (!env.TELEGRAM_TOKEN || !conversa) return { ok: false, erro: 'config' };
-    const r = await db.prepare('SELECT texto, msgs, msg_hash FROM resumos WHERE dia = ?').bind(dia).first();
-    const ids = r && r.msgs ? JSON.parse(r.msgs) : [];
-    if (soSeEnviado && !ids.length) return { ok: true, nada: true };
-    const texto = r && r.texto ? r.texto : textoSemMov(dia);
-    const h = await resumo(texto);
-    if (ids.length && r.msg_hash === h) return { ok: true, igual: true };
-    const editar = ids.length > 0;
-    const nota = editar ? (modo === 'conferir' ? `\n\n(atualizado às ${horaBR()}: o dia mudou depois do envio das 22h)` : `\n\n(atualizado às ${horaBR()})`) : '';
-    const partes = tgPartes(texto + nota);
-    const novos = [];
-    for (let i = 0; i < partes.length; i++) {
-      if (ids[i]) {
-        try { await tg(env, 'editMessageText', { chat_id: conversa.id, message_id: ids[i], text: partes[i] }); novos.push(ids[i]); continue; }
-        catch (e) { if (/not modified/i.test(e.descricao)) { novos.push(ids[i]); continue; } if (!/not found|can't be edited|message to edit/i.test(e.descricao)) throw e; }
-      }
-      const m = await tg(env, 'sendMessage', { chat_id: conversa.id, text: partes[i] });
-      novos.push(m.message_id);
+  const destinos = env.TELEGRAM_TOKEN ? await tgDestinos(env, db) : [];
+  if (!destinos.length) return { ok: false, erro: 'config' };
+  const r = await db.prepare('SELECT texto FROM resumos WHERE dia = ?').bind(dia).first();
+  const res = { ok: true, enviados: 0, editados: 0, iguais: 0, falhas: [] };
+  for (const d of destinos) {
+    try {
+      const x = await resumoEnviarPara(env, db, dia, modo, soSeEnviado, d, r && r.texto || '');
+      if (x === 'igual') res.iguais++; else if (x === 'editado') res.editados++; else if (x === 'enviado') res.enviados++;
+    } catch (e) {
+      res.falhas.push(d.nome || d.id);
+      await logEvento(db, { tipo: 'sistema', acao: 'Resumo do Telegram: falha', detalhe: `${dia} · ${d.nome || d.id} · ${String(e && e.message || e).slice(0, 180)}` }, 600);
     }
-    for (const id of ids.slice(partes.length)) { try { await tg(env, 'deleteMessage', { chat_id: conversa.id, message_id: id }); } catch (e) { /* já apagada */ } }
-    // editar não notifica no Telegram: uma resposta curta avisa o gerente
-    if (editar) await tg(env, 'sendMessage', { chat_id: conversa.id, text: `Resumo de ${diaCurto(dia)} atualizado`, reply_parameters: { message_id: novos[0], allow_sending_without_reply: true } });
-    await db.prepare('INSERT INTO resumos (dia, msgs, msg_hash, enviado_em) VALUES (?, ?, ?, ?) ON CONFLICT(dia) DO UPDATE SET msgs = excluded.msgs, msg_hash = excluded.msg_hash, enviado_em = excluded.enviado_em')
-      .bind(dia, JSON.stringify(novos), h, new Date().toISOString()).run();
-    await db.prepare("DELETE FROM resumos WHERE dia < ?").bind(diaBR(-40)).run();   // guarda ~40 dias
-    await logEvento(db, { tipo: 'sistema', acao: editar ? 'Resumo do Telegram atualizado' : 'Resumo do Telegram enviado', detalhe: `${dia.split('-').reverse().join('/')}${modo === 'manual' ? ' · pelo app' : modo === 'conferir' ? ' · conferência das 6h' : ' · 22h'}` });
-    return { ok: true, editado: editar };
-  } catch (e) {
-    await logEvento(db, { tipo: 'sistema', acao: 'Resumo do Telegram: falha', detalhe: `${dia} · ${String(e && e.message || e).slice(0, 200)}` }, 600);
-    if (modo === 'manual') throw e;
-    return { ok: false, erro: String(e && e.message || e) };
   }
+  const mexeu = res.enviados + res.editados;
+  if (mexeu) await logEvento(db, { tipo: 'sistema', acao: res.editados ? 'Resumo do Telegram atualizado' : 'Resumo do Telegram enviado',
+    detalhe: `${dia.split('-').reverse().join('/')} · ${mexeu} pessoa(s)${modo === 'manual' ? ' · pelo app' : modo === 'conferir' ? ' · conferência das 6h' : ' · 22h'}` });
+  await db.prepare('DELETE FROM resumos WHERE dia < ?').bind(diaBR(-40)).run();   // guarda ~40 dias
+  await db.prepare('DELETE FROM resumos_msgs WHERE dia < ?').bind(diaBR(-40)).run();
+  if (modo === 'manual' && res.falhas.length && !mexeu && !res.iguais) throw Object.assign(new Error('Telegram: não foi possível enviar para ' + res.falhas.join(', ')), { telegram: true });
+  return { ...res, igual: !mexeu && res.iguais === destinos.length, editado: res.editados > 0 };
+}
+/* → 'nada' | 'igual' | 'enviado' | 'editado'. texto '' = dia sem movimento */
+async function resumoEnviarPara(env, db, dia, modo, soSeEnviado, d, texto) {
+  const r = await db.prepare('SELECT msgs, msg_hash FROM resumos_msgs WHERE dia = ? AND chat_id = ?').bind(dia, d.id).first();
+  const ids = r && r.msgs ? JSON.parse(r.msgs) : [];
+  if (soSeEnviado && !ids.length) return 'nada';
+  texto = texto || textoSemMov(dia);
+  const h = await resumo(texto);
+  if (ids.length && r.msg_hash === h) return 'igual';
+  const editar = ids.length > 0;
+  const nota = editar ? (modo === 'conferir' ? `\n\n(atualizado às ${horaBR()}: o dia mudou depois do envio das 22h)` : `\n\n(atualizado às ${horaBR()})`) : '';
+  const partes = tgPartes(texto + nota);
+  const novos = [];
+  for (let i = 0; i < partes.length; i++) {
+    if (ids[i]) {
+      try { await tg(env, 'editMessageText', { chat_id: d.id, message_id: ids[i], text: partes[i] }); novos.push(ids[i]); continue; }
+      catch (e) { if (/not modified/i.test(e.descricao)) { novos.push(ids[i]); continue; } if (!/not found|can't be edited|message to edit/i.test(e.descricao)) throw e; }
+    }
+    const m = await tg(env, 'sendMessage', { chat_id: d.id, text: partes[i] });
+    novos.push(m.message_id);
+  }
+  for (const id of ids.slice(partes.length)) { try { await tg(env, 'deleteMessage', { chat_id: d.id, message_id: id }); } catch (e) { /* já apagada */ } }
+  if (editar) await tg(env, 'sendMessage', { chat_id: d.id, text: `Resumo de ${diaCurto(dia)} atualizado`, reply_parameters: { message_id: novos[0], allow_sending_without_reply: true } });
+  await db.prepare('INSERT INTO resumos_msgs (dia, chat_id, msgs, msg_hash, enviado_em) VALUES (?, ?, ?, ?, ?) ON CONFLICT(dia, chat_id) DO UPDATE SET msgs = excluded.msgs, msg_hash = excluded.msg_hash, enviado_em = excluded.enviado_em')
+    .bind(dia, d.id, JSON.stringify(novos), h, new Date().toISOString()).run();
+  return editar ? 'editado' : 'enviado';
 }
 
 /* ----- 2.33.1: respostas do robô (webhook) ----- */
@@ -944,9 +1006,9 @@ async function tgReceber(req, env) {
       .bind(id, nome, usuario, new Date(agora).toISOString()).run();
     await db.prepare('DELETE FROM telegram_chats WHERE id NOT IN (SELECT id FROM telegram_chats ORDER BY visto_em DESC LIMIT 20)').run();
     if (antes && agora - (antes.respondido_em || 0) < 60000) return okTg();   // no máximo uma resposta por minuto por pessoa
-    const conversa = await tgConversa(env, db);
+    const recebe = (await tgDestinos(env, db)).some(d => d.id === id);
     const primeiro = nome.split(' ')[0];
-    const texto = conversa && conversa.id === id
+    const texto = recebe
       ? `Olá, ${primeiro}! Você já está recebendo o resumo do dia da loja, todos os dias às 22h.`
       : `Olá, ${primeiro}! Recebi seu Iniciar. Agora falta a loja confirmar seu nome no app. Depois disso, o resumo do dia chega aqui às 22h.`;
     await tg(env, 'sendMessage', { chat_id: id, text: texto });

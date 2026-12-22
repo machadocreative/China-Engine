@@ -2778,3 +2778,9 @@ body.fl-aberto .fl-painel{transform:none;visibility:visible;transition:transform
 .tg-passos summary{cursor:pointer;font-weight:700;color:var(--texto)}
 .tg-passos ol{margin:8px 0 0 20px;display:flex;flex-direction:column;gap:6px}
 .tg-passos b{color:var(--texto)}
+/* 2.34.0: até 5 pessoas no resumo do Telegram */
+.tg-sub{margin:14px 0 6px;font-size:14px;font-weight:700;color:var(--texto-sec);text-transform:uppercase;letter-spacing:.4px}
+.tg-conversas .tg-nome{min-width:0;overflow-wrap:anywhere}
+.tg-conversas .tg-acoes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tg-recebe{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:14px;font-weight:700;font-style:normal;background:#E5F2E6;color:var(--verde);vertical-align:1px}
+.tg-destinos li{background:#fff}
