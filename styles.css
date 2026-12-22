@@ -2795,3 +2795,5 @@ body.fl-aberto .fl-painel{transform:none;visibility:visible;transition:transform
 .tg-destinos li.tg-cand-msg.erro{color:var(--vermelho)}
 .tg-ultimos{margin-top:0}
 .tg-acoes-fim{margin-top:16px;padding-top:14px;border-top:1px solid var(--borda)}
+/* 2.36.1: busca do PDV — marca na mesma linha, antes do nome (tamanho do nome, cinza, sem negrito) */
+.pdv-res-nome .pdv-res-marca{font-weight:400;color:var(--texto-sec)}

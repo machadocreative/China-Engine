@@ -90,7 +90,8 @@ self.addEventListener('notificationclick', e => {
       return;
     }
     // 2.32.0: venda → abre o Histórico com a venda piscando (a tag da venda é "venda:<id>:<data>")
-    const ver = dados.tipo === 'pix' ? 'pix' : (dados.tipo === 'venda' && /^venda:/.test(dados.ref || '')) ? dados.ref : '';
+    // 2.36.0: aviso do resumo do Telegram → Sistema, com o card piscando
+    const ver = dados.tipo === 'pix' ? 'pix' : dados.tipo === 'resumo' ? 'resumo' : (dados.tipo === 'venda' && /^venda:/.test(dados.ref || '')) ? dados.ref : '';
     const janelas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const j of janelas) {
       if ('focus' in j) { await j.focus(); if (ver) j.postMessage({ tipo: 'abrir', ver }); return; }

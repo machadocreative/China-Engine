@@ -1,7 +1,7 @@
 /* =========================================================
    CONFIGURAÇÃO
    ========================================================= */
-const VERSAO = '2.35.1';
+const VERSAO = '2.36.1';
 const CHAVE = 'chinatown_estoque_v1';
 
 /* Senha do gerente para alterar preço (na saída e na edição do produto).
@@ -846,7 +846,7 @@ function pdvFiltrar(){
   if(pdv.ativa && pdv.fase==='devolucao'){   // 2.24.0: produto devolvido volta ao estoque, mesmo que esteja zerado
     res.innerHTML = lista.length ? lista.map(p=>`
       <div class="pdv-res" onmousedown="event.preventDefault();pdvEscolher('${p.id}')">
-        <span class="pdv-res-nome">${escapar(p.nome)}${p.marca?`<small>${escapar(p.marca)}</small>`:''}</span>
+        <span class="pdv-res-nome">${p.marca?`<span class="pdv-res-marca">${escapar(p.marca)} — </span>`:''}${escapar(p.nome)}</span>
         <span class="pdv-res-est">devolução</span><b>${fmtBRL(p.preco||null)}</b>
       </div>`).join('') : '<div class="pdv-res vazio">Nenhum produto encontrado.</div>';
     return;
@@ -859,13 +859,13 @@ function pdvFiltrar(){
     </div>`).join('') : '';
   const htmlCombos = combos.map(c=>{ const falta = comboFalta(c); return `
     <div class="pdv-res pdv-res-combo${falta?' esgotado':''}"${falta?' aria-disabled="true"':''} onmousedown="event.preventDefault();pdvAdicionarCombo('${c.id}')">
-      <span class="pdv-res-nome">${escapar(c.titulo)}<small>${comboEhKit(c) ? 'Monte seu Kit' : 'Combo'} · ${escapar(comboResumo(c))}</small></span>
+      <span class="pdv-res-nome"><span class="pdv-res-marca">${comboEhKit(c) ? 'Kit' : 'Combo'} — </span>${escapar(c.titulo)}<small>${escapar(comboResumo(c))}</small></span>
       <span class="pdv-res-est${falta?' zero':''}">${falta ? escapar(falta) : comboEhKit(c) ? 'kit' : 'combo'}</span>
       <b>${fmtBRL(comboPreco(c))}</b>
     </div>`; }).join('');
   const htmlServ = servs.map(sv=>`
     <div class="pdv-res pdv-res-serv" onmousedown="event.preventDefault();pdvAdicionarServico('${sv.id}')">
-      <span class="pdv-res-nome">${escapar(sv.nome)}<small>Serviço</small></span>
+      <span class="pdv-res-nome"><span class="pdv-res-marca">Serviço — </span>${escapar(sv.nome)}</span>
       <span class="pdv-res-est">serviço</span>
       <b>${fmtBRL(sv.valor)}</b>
     </div>`).join('');
@@ -875,7 +875,7 @@ function pdvFiltrar(){
     const esgotado = disp<=0;
     return `
     <div class="pdv-res${esgotado?' esgotado':''}"${esgotado?' aria-disabled="true"':''} onmousedown="event.preventDefault();pdvEscolher('${p.id}')">
-      <span class="pdv-res-nome">${escapar(p.nome)}${p.marca?`<small>${escapar(p.marca)}</small>`:''}</span>
+      <span class="pdv-res-nome">${p.marca?`<span class="pdv-res-marca">${escapar(p.marca)} — </span>`:''}${escapar(p.nome)}</span>
       <span class="pdv-res-est${esgotado?' zero':''}">${est<=0 ? 'sem estoque' : esgotado ? `todas as ${est} un. já na venda` : (naVenda ? `${disp} de ${est} un.` : est+' un.')}</span>
       <b>${fmtBRL(p.preco||null)}</b>
     </div>`; }).join('') + htmlServ : '<div class="pdv-res vazio">Nenhum produto ou serviço encontrado.</div>';
@@ -3959,8 +3959,9 @@ function copiarDiaHistoricoTexto(data){
    O texto tem os mesmos dados do "Copiar" do dia no Histórico, completo (com lucro e custo) e sem os filtros da tela;
    2.35.0: formatado para o Telegram (textoTelegramDia).
    A cada sincronização, o aparelho manda ao Worker o texto de hoje e dos 2 dias anteriores, só quando mudou.
-   O Worker envia às 22h (horário de Brasília) só para o gerente e, às 6h, edita a mensagem se o dia mudou depois
-   (venda depois das 22h ou correção), com um aviso curto respondendo à mensagem editada.
+   O Worker envia à noite (hora do Cron Trigger; 23h desde a 2.36.0) para até 5 pessoas e, às 6h, edita a mensagem se o
+   dia mudou depois (venda tardia ou correção), com um aviso curto respondendo à mensagem editada.
+   2.36.0: depois disso, os aparelhos Gerente e Administrador recebem um aviso no app (ver=resumo abre o card em Sistema).
    A chave do robô fica só no Worker (segredo TELEGRAM_TOKEN): nunca no app, no GitHub ou no chat.
    ========================================================= */
 const RESUMO_CHAVE = 'chinatown_resumo_enviado';
@@ -4029,24 +4030,34 @@ function resumoTextoDia(data, base, custos){
   } finally { semMascara = antes; }
 }
 function resumoHash(t){ let h = 5381; for(let i=0;i<t.length;i++) h = ((h<<5) + h + t.charCodeAt(i)) | 0; return t.length + ':' + (h>>>0).toString(36); }
-let resumoTimer = null, resumoEnviando = false;
+let resumoTimer = null, resumoEnviando = false, resumoMarca = '';   // 2.36.1: versão da nuvem + dia do último cálculo
 function resumoPublicar(){ clearTimeout(resumoTimer); resumoTimer = setTimeout(resumoPublicarAgora, 3000); }
 async function resumoPublicarAgora(){
   if(resumoEnviando || sandbox.ativo || !Sync.conectado() || nivelAtual()==='consulta') return;
+  const marca = ((Sync.ler()||{}).versao||0) + '|' + hoje();   // 2.36.1: sem venda nem alteração nova (e no mesmo dia), não recalcula
+  if(marca===resumoMarca) return;
   let enviados = {}; try{ enviados = JSON.parse(localStorage.getItem(RESUMO_CHAVE)||'{}') || {}; }catch(e){}
   const base = hxLinhasBase(), custos = custosFIFO();
   const dias = [0,1,2].map(n=>{ const d = dataDe(hoje()); d.setDate(d.getDate()-n); return isoDe(d); });
   const mudou = dias.map(dia=>{ const texto = resumoTextoDia(dia, base, custos); return { dia, texto, h:resumoHash(texto) }; })
     .filter(x=>enviados[x.dia]!==x.h);
-  if(!mudou.length) return;
+  if(!mudou.length){ resumoMarca = marca; return; }
   resumoEnviando = true;
   try{
     await syncReq('POST', '/resumo', { dias:mudou.map(({ dia, texto })=>({ dia, texto, html:true })) });   // 2.35.0: texto formatado
     mudou.forEach(x=>{ enviados[x.dia] = x.h; });
     Object.keys(enviados).forEach(k=>{ if(!dias.includes(k)) delete enviados[k]; });
     try{ localStorage.setItem(RESUMO_CHAVE, JSON.stringify(enviados)); }catch(e){}
+    resumoMarca = marca;
   }catch(e){ /* Worker antigo (sem a rota) ou sem internet: tenta na próxima sincronização */ }
   finally{ resumoEnviando = false; }
+}
+/* 2.36.0: toque no aviso "Resumo do dia enviado/atualizado/não enviado" → Sistema, com o card do Telegram piscando */
+function abrirResumoDoAviso(){
+  if(!viewPermitida('config')) return;
+  mostrarView('config');
+  setTimeout(()=>{ const el = document.getElementById('cfgTelegram'); const bl = el && el.closest('.cfg-bloco');
+    if(bl && bl.offsetParent!==null){ bl.scrollIntoView({ block:'start', behavior:'smooth' }); destacar(bl, true); } }, 500);
 }
 /* Bloco em Sistema (só Gerente). 2.34.0: lista de até 5 pessoas, todas com o resumo completo (o Gerente decide quem) */
 let tgStatus = null;
@@ -4064,11 +4075,11 @@ async function tgRender(){
     el.innerHTML = `<div class="sy-status erro">Para mandar o resumo para mais de uma pessoa, publique no Cloudflare a versão nova do sync-worker.js.</div>`; return;
   }
   const quando = iso=>new Date(iso).toLocaleString('pt-BR',{ day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
-  const ult = (st.ultimos||[]).slice(0, 7).map(u=>`<li><b>${fmtData(u.dia)}</b> · ${u.enviadoEm ? `enviado ${quando(u.enviadoEm)} para ${u.pessoas} ${u.pessoas===1?'pessoa':'pessoas'}` : 'ainda não enviado (sai às 22h)'}</li>`).join('');   // 2.35.1: até 7 dias
-  const pronto = ds.length > 0;
+  const ult = (st.ultimos||[]).slice(0, 7).map(u=>`<li><b>${fmtData(u.dia)}</b> · ${u.enviadoEm ? `enviado ${quando(u.enviadoEm)} para ${u.pessoas} ${u.pessoas===1?'pessoa':'pessoas'}` : `ainda não enviado (sai às ${st.horaEnvio || 23}h)`}</li>`).join('');   // 2.35.1: até 7 dias
+  const pronto = ds.length > 0, h = st.horaEnvio || 23;   // 2.36.0: hora do envio vem do Worker (Cron Trigger)
   const status = `<div class="sy-status ${pronto ? 'ok' : ''}">${!st.robo ? 'O robô ainda não foi ligado: falta gravar a chave dele (TELEGRAM_TOKEN) no Worker.'
       : !pronto ? 'Robô ligado. Falta incluir quem recebe: a pessoa toca em “Iniciar” na conversa com o robô e você inclui abaixo.'
-      : `Ligado: o resumo vai para ${ds.length} ${ds.length===1?'pessoa':'pessoas'} todo dia às 22h.`}</div>`;
+      : `Ligado: o resumo vai para ${ds.length} ${ds.length===1?'pessoa':'pessoas'} todo dia às ${h}h.`}</div>`;
   // 2.35.1: de cima para baixo — Quem recebe (com "+ Incluir pessoa" dentro da lista) · situação · Últimos envios · botões de envio
   el.innerHTML = `
     ${pronto ? '' : status}
@@ -4099,7 +4110,7 @@ function tgPassos(){
   return `<details class="tg-passos"><summary>Passo a passo para ligar</summary><ol>
     <li>No Telegram, abra o <b>@BotFather</b>, mande <b>/newbot</b>, escolha um nome e um nome de usuário pouco óbvio (terminado em “bot”). Ele responde com a <b>chave</b> do robô.</li>
     <li>No Cloudflare, no Worker da sincronização: <b>Settings → Variables and Secrets → Add</b>, tipo <b>Secret</b>, nome <b>TELEGRAM_TOKEN</b>, valor = a chave. Não cole a chave em nenhum outro lugar.</li>
-    <li>Publique a versão nova do <b>sync-worker.js</b> e, em <b>Settings → Triggers → Cron Triggers</b>, adicione <b>0 1 * * *</b> (22h de Brasília) e <b>0 9 * * *</b> (6h).</li>
+    <li>Publique a versão nova do <b>sync-worker.js</b> e, em <b>Settings → Triggers → Cron Triggers</b>, adicione <b>0 2 * * *</b> (23h de Brasília) e <b>0 9 * * *</b> (6h).</li>
     <li>Quem vai receber abre a conversa com o robô (link t.me/nome_do_robo) e toca em <b>Iniciar</b>.</li>
     <li>Aqui, toque em <b>+ Incluir pessoa</b> e em <b>Incluir</b> no nome dela (até 5 pessoas). Depois, <b>Enviar teste</b>.</li></ol></details>`;
 }
@@ -4123,7 +4134,7 @@ async function tgProcurar(){
 let tgConversasLista = [];
 function tgIncluir(i){
   const c = tgConversasLista[i]; if(!c) return;
-  pedirConfirmacao(`${c.nome} vai receber o resumo completo do dia (com lucro e custo) às 22h. Confirmar?`, async ()=>{
+  pedirConfirmacao(`${c.nome} vai receber o resumo completo do dia (com lucro e custo) às ${(tgStatus && tgStatus.horaEnvio) || 23}h. Confirmar?`, async ()=>{
     try{ await syncReq('POST', '/resumo/destino', { id:String(c.id), nome:c.nome, usuario:c.usuario||'' });
       toast(`${c.nome} incluído(a). Uma mensagem de confirmação foi enviada no Telegram.`); registrarLog('sistema', 'Resumo do Telegram: pessoa incluída', c.nome); tgRender(); }
     catch(e){ toast(e.message); }
@@ -7327,6 +7338,7 @@ async function pushIniciar(){
     if(e.data && e.data.tipo==='curtida') mostrarCurtida(e.data.nome);    // 2.19.0
     if(e.data && e.data.tipo==='abrir' && e.data.ver==='pix') abrirPixRecebidos();
     if(e.data && e.data.tipo==='abrir' && /^venda:/.test(e.data.ver||'')) abrirVendaDoAviso(e.data.ver);
+    if(e.data && e.data.tipo==='abrir' && e.data.ver==='resumo') abrirResumoDoAviso();   // 2.36.0
   });
   const reg = await pushRegistrarSW();
   swGuardarSync(); curtidasPendentes();
@@ -9491,6 +9503,7 @@ aplicarNivel();
 mostrarView(viewInicial());
 migrarSenhaGerente();
 parearPeloLink();
+if(/[?&]ver=resumo/.test(location.search)){ try{ history.replaceState(null, '', location.pathname); }catch(e){} setTimeout(abrirResumoDoAviso, 400); }   // 2.36.0
 if(/[?&]ver=pix/.test(location.search)){ try{ history.replaceState(null, '', location.pathname); }catch(e){} setTimeout(abrirPixRecebidos, 300); }
 { const mv = location.search.match(/[?&]ver=(venda[^&]*)/); if(mv){ try{ history.replaceState(null, '', location.pathname); }catch(e){} setTimeout(()=>abrirVendaDoAviso(decodeURIComponent(mv[1])), 400); } }
 ajustarNav();

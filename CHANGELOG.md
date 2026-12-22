@@ -47,6 +47,33 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 
 ---
 
+## [2.36.1] - 2026-12-22
+
+### Alterado
+
+- **Busca do PDV com a marca antes do nome**: a marca aparece na mesma linha e no mesmo tamanho do nome, em cinza e sem negrito ("Átomo — Lâmpada LED RGB…"). Vale também para a busca da devolução no PDV. Combos e serviços seguem o mesmo padrão: "Combo — Fone + Teclado" (com os itens do combo embaixo) e "Serviço — Instalação de Jogos PS2". Nas outras telas nada muda.
+- **Menos trabalho para o celular com o app aberto**: o texto do resumo do Telegram só é recalculado quando chega uma venda ou alteração nova (ou quando o dia vira). Antes, era recalculado a cada sincronização, de 30 em 30 segundos, mesmo sem nada novo.
+
+---
+
+## [2.36.0] - 2026-12-22
+
+### Adicionado
+
+- **Aviso no app quando o resumo sair no Telegram**, como reforço da mensagem do robô. Vai só para os aparelhos **Gerente e Administrador** com as notificações ligadas e não mostra valores:
+  - à noite: **"Resumo do dia enviado"** · "22/12 · no Telegram para 2 pessoas";
+  - às 6h, se o dia mudou: **"Resumo de 22/12 atualizado no Telegram"**;
+  - se não chegou para alguém: **"Resumo do dia não foi enviado"** (ou "falhou para alguém"), com o nome de quem ficou sem receber.
+  - Tocar no aviso abre Sistema → Resumo diário no Telegram, com o card piscando.
+  - O "Enviar resumo de hoje agora" não gera aviso, porque quem tocou já sabe.
+
+### Alterado
+
+- **Resumo do Telegram às 23h** (pedido do gerente). O horário é o do Cron Trigger no Cloudflare: troque `0 1 * * *` por **`0 2 * * *`** (23h de Brasília). O `0 9 * * *` (6h) continua. Os textos do robô ("chega aqui às 23h") e do card em Sistema seguem sozinhos a hora em que o envio rodou.
+- Precisa publicar o `sync-worker.js` novo.
+
+---
+
 ## [2.35.1] - 2026-12-21
 
 ### Alterado
