@@ -2797,3 +2797,13 @@ body.fl-aberto .fl-painel{transform:none;visibility:visible;transition:transform
 .tg-acoes-fim{margin-top:16px;padding-top:14px;border-top:1px solid var(--borda)}
 /* 2.36.1: busca do PDV — marca na mesma linha, antes do nome (tamanho do nome, cinza, sem negrito) */
 .pdv-res-nome .pdv-res-marca{font-weight:400;color:var(--texto-sec)}
+
+/* ===================== 2.37.0 ===================== */
+/* Detalhes da venda/compra (ver antes de editar) */
+.ds-vd.sem-custo .ds-vd-cab,.ds-vd.sem-custo .ds-vd-linha{grid-template-columns:minmax(0,1fr) 110px}
+.ds-vd-obs{margin:-4px 0 10px;padding:6px 10px;background:var(--amarelo-claro);color:var(--texto)}
+.ds-vd-compra .ds-vd-cab,.ds-vd-compra .ds-vd-linha{grid-template-columns:minmax(0,1fr) 64px 96px 96px}
+@media(max-width:480px){ .ds-vd-compra .ds-vd-cab,.ds-vd-compra .ds-vd-linha{grid-template-columns:minmax(0,1fr) 52px 80px 80px} }
+/* PDV: atalho "Cadastrar novo produto" no aviso de código não encontrado */
+.pdv-msg .pdv-cad-cod{margin-top:10px;align-self:center}
+.pdv-visor-in.faixa .pdv-msg .pdv-cad-cod{margin-top:6px}

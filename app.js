@@ -1,7 +1,8 @@
 /* =========================================================
    CONFIGURAÇÃO
    ========================================================= */
-const VERSAO = '2.36.1';
+const VERSAO = '2.37.0';
+const navCamadas = [];   // 2.37.0 gesto voltar (ver mais abaixo): da mais antiga para a de cima: 'm:<id>', 'menu', 'fl', 'fab', '__tela'
 const CHAVE = 'chinatown_estoque_v1';
 
 /* Senha do gerente para alterar preço (na saída e na edição do produto).
@@ -431,6 +432,7 @@ function abrirReceber(id){
    PRODUTO (cadastro)
    ========================================================= */
 function abrirProduto(id){
+  pdvCadastroCodigo = null;   // 2.37.0: só o atalho do PDV liga (logo depois de abrir)
   const sel = document.getElementById('pCategoria');
   sel.innerHTML = estado.categorias.map(c=>`<option>${escapar(c)}</option>`).join('');
   const p = id ? prod(id) : null;
@@ -505,6 +507,7 @@ function salvarProduto(){
     if(itInv){ itInv.pid = novoId; inventarioPendente = null; }   // item do inventário cadastrado
     salvar(); fechar('modalProduto'); render(); renderViewAtual();
     toast(qIni>0 ? `Produto salvo com ${qIni} un. de inventário.` : 'Produto salvo.');
+    if(pdvCadastroCodigo){ pdvCadastroCodigo = null; if(viewAtual==='pdv'){ const np = prod(novoId); if(np) setTimeout(()=>pdvProdutoLido(np), 50); } }   // 2.37.0: veio do PDV → entra na venda
   }
 }
 function excluirProduto(){ excluirProdutoId(document.getElementById('produtoId').value); }
@@ -925,8 +928,21 @@ function pdvEnter(){
   if(!lista.length && !servs.length && combos.length===1){ pdvAdicionarCombo(combos[0].id); return; }
   if(lista.length + servs.length + combos.length > 1){ toast('Mais de um resultado: escolha na lista.'); return; }
   pdvLimparBusca();
-  pdvVisor = { tipo:'erro', titulo:'Código não encontrado', texto:q };
+  const ehCodigo = /^[\d\s]{6,}$/.test(q) && q.replace(/\D/g,'').length>=6;   // 2.37.0: parece código de barras
+  pdvVisor = { tipo:'erro', titulo:'Código não encontrado', texto:q, ...(ehCodigo ? { codigo:q.replace(/\D/g,'') } : {}) };
   renderPdv();
+}
+/* 2.37.0: "Cadastrar novo produto" a partir do código de barras não reconhecido no PDV.
+   Gerente/Administrador abre direto; Caixa pede a senha. Depois de salvar, o produto entra na venda. */
+let pdvCadastroCodigo = null;
+function pdvCadastrarCodigo(){
+  const cod = pdvVisor && pdvVisor.codigo; if(!cod || nivelAtual()==='consulta') return;
+  senhaSeNaoGerente(()=>{
+    abrirProduto();
+    pdvCadastroCodigo = cod;
+    document.getElementById('pCodigoBarras').value = fmtCodBarras(cod);
+    setTimeout(()=>{ const n = document.getElementById('pNome'); if(n) n.focus(); }, 120);
+  }, 'Cadastrar um produto novo. Digite a senha do gerente ou do administrador.');
 }
 function pdvTeclaBusca(e){
   if(e.key==='Enter'){ e.preventDefault(); pdvEnter(); }
@@ -2151,9 +2167,11 @@ function pdvVisorHtml(){
     </div>`;
   }
   if(v.tipo==='erro'){
+    // 2.37.0: código de barras não reconhecido → atalho para cadastrar (só para código; nome digitado não, para não confundir com avulso)
+    const cad = v.codigo && nivelAtual()!=='consulta' ? `<button type="button" class="btn btn-amarelo btn-mini pdv-cad-cod" onclick="pdvCadastrarCodigo()">Cadastrar novo produto</button>` : '';
     return `<div class="pdv-visor-in erro${pdv.ativa?' faixa':''}">
       <div class="pdv-selo">Atenção</div>
-      <div class="pdv-msg"><b>${escapar(v.titulo)}</b><span>${escapar(v.texto||'')}</span></div>
+      <div class="pdv-msg"><b>${escapar(v.titulo)}</b><span>${escapar(v.texto||'')}</span>${cad}</div>
     </div>`;
   }
   if(v.tipo==='concluida' && v.troca){   // 2.24.0
@@ -2899,13 +2917,10 @@ function renderMov(){
   if(ppAba==='dados') document.getElementById('dpCategoria').value = p.categoria;
   if(ppAba==='movimentacoes'){
     document.querySelectorAll('#corpoMov .hx-linha[data-mid]').forEach(el=>{
-      if(el.dataset.venda){   // 2.26.0: item de venda → a venda inteira
-        toqueLongo(el, ()=>pedirEdicaoVenda(el.dataset.venda));
-        el.addEventListener('click', ()=>{ if(el._segurou){ el._segurou = false; return; } pedirEdicaoVenda(el.dataset.venda); });
-      } else if(el.dataset.lote){   // 2.27.0: compra → a compra inteira
-        toqueLongo(el, ()=>pedirEdicaoCompra(el.dataset.lote));
-        el.addEventListener('click', ()=>{ if(el._segurou){ el._segurou = false; return; } pedirEdicaoCompra(el.dataset.lote); });
-      } else toqueLongo(el, ()=>pedirEdicaoMov(el.dataset.pid, el.dataset.mid));
+      // 2.37.0: clique simples em tudo (o toque e segure ficou só nas Ações rápidas do Estoque); venda e compra: ver antes de editar
+      if(el.dataset.venda) el.addEventListener('click', ()=>verVendaDoMov(el.dataset.pid, el.dataset.mid));
+      else if(el.dataset.lote) el.addEventListener('click', ()=>verCompra(el.dataset.lote));
+      else el.addEventListener('click', ()=>pedirEdicaoMov(el.dataset.pid, el.dataset.mid));
     });
   }
   limitarDatas(document.getElementById('modalMov'));
@@ -2969,14 +2984,14 @@ function ppMovimentacoes(p){
   // 2.32.0: a aba "Registrar" saiu — os registros começam aqui
   return `<div class="pp-mov-acoes"><button class="btn btn-amarelo" onclick="abrirRegistroEntrada('${p.id}')">+ Registrar entrada (compra)</button>
       <button class="btn btn-escuro" onclick="abrirRegistroSaida('${p.id}')" ${estoqueDe(p)>0 ? '' : 'disabled title="Sem estoque"'}>− Registrar saída (baixa)</button></div>
-    ${movs.length ? `<p class="dica" style="margin:0 0 8px">Toque numa venda ou compra para editá-la inteira. As outras movimentações: toque e segure.</p>` : '<div class="pm-vazia">Nenhuma movimentação ainda. Registre a primeira compra deste produto.</div>'}
+    ${movs.length ? `<p class="dica" style="margin:0 0 8px">Toque numa movimentação para ver ou editar.</p>` : '<div class="pm-vazia">Nenhuma movimentação ainda. Registre a primeira compra deste produto.</div>'}
     <div class="pp-movs">` + dias.map(d=>`
     <div class="hx-dia">
       <div class="hx-data"><span>${fmtData(d.data)} <small>${sem[dataDe(d.data).getDay()]}</small></span><i></i></div>
       ${d.itens.map(m=>{ const c = classeMov(m), v = valorMov(m);
         const extra = m.tipo==='entrada' ? fornecedorDaEntrada(p, m) : '';
         const compra = !m.vendaId && ehCompra(m) && m.loteId;
-        return `<div class="hx-linha pp-linha" data-pid="${p.id}" data-mid="${m.id}"${m.vendaId?` data-venda="${m.vendaId}"`:''}${compra?` data-lote="${escapar(m.loteId)}"`:''} title="${m.vendaId ? 'Toque para abrir a venda' : compra ? 'Toque para editar a compra' : 'Toque e segure para editar'}">
+        return `<div class="hx-linha pp-linha" data-pid="${p.id}" data-mid="${m.id}"${m.vendaId?` data-venda="${m.vendaId}"`:''}${compra?` data-lote="${escapar(m.loteId)}"`:''} title="${m.vendaId ? 'Toque para ver a venda' : compra ? 'Toque para ver a compra' : 'Toque para editar'}">
           <div class="hx-mov">${tagMov(m)}${extra?`<small class="pp-forn">${escapar(extra)}</small>`:''}</div>
           <div class="num">${m.qtd} un.</div>
           <div class="num hx-valor ${v?c:''}">${valorHtml(v, m.qtd)}</div>
@@ -3448,6 +3463,7 @@ function flAbrir(t){
   document.getElementById('flTitulo').textContent = t==='es' ? 'Filtros do Estoque' : 'Filtros do Histórico';
   document.body.classList.add('fl-aberto');
   document.getElementById('flPainel').setAttribute('aria-hidden','false');
+  navAbriu('fl');
 }
 function flFechar(){
   if(!flTela) return;
@@ -3457,6 +3473,7 @@ function flFechar(){
   document.body.classList.remove('fl-aberto');
   document.getElementById('flPainel').setAttribute('aria-hidden','true');
   flContar();
+  navFechou('fl');
 }
 function flLimpar(){
   if(flTela==='es'){ esCats.clear(); Object.keys(esFaixas).forEach(k=>delete esFaixas[k]); flRenderPops('es'); render(); }
@@ -3759,8 +3776,8 @@ function renderHistorico(){
   // 2.27.0: no Histórico só venda e compra abrem edição; o resto (inventário, perdas, ajustes…) leva ao Painel do Produto
   const linhaHtml = (l, noGrupo, obs, bi)=>{ const c0 = classeMov(l.m), c = c0==='receb' ? 'pos' : c0;
     const compra = !l.recebimento && ehCompra(l.m) && l.m.loteId;
-    const editavel = l.recebimento || (l.m.vendaId ? nivelAtual()!=='consulta' : acessoTotal());
-    const titulo = l.m.vendaId ? (l.m.devolucao ? 'Toque para desfazer a troca' : 'Toque para editar a venda') : compra ? 'Toque para editar a compra' : 'Toque para abrir no Estoque';
+    const editavel = l.recebimento || (l.m.vendaId ? true : acessoTotal());   // 2.37.0: venda abre os detalhes (Só consulta também vê)
+    const titulo = l.m.vendaId ? (l.m.devolucao ? 'Toque para ver a troca' : 'Toque para ver a venda') : compra ? 'Toque para ver a compra' : 'Toque para abrir no Estoque';
     const devNoGrupo = noGrupo && l.m.devolucao, avaria = noGrupo && l.m.avariaTroca;   // troca: devolvido sem sinal; com defeito: perda do custo
     const valor = devNoGrupo ? `<b>${fmtBRL(Math.abs(l.v ? l.v.total : 0))}</b>`
       : avaria ? `<b>−${fmtBRL(l.perdaCusto||0)}</b><small>perda (custo)</small>` : valorHtml(l.v, l.qtd);
@@ -3792,7 +3809,7 @@ function renderHistorico(){
   const comboHtml = (e, noGrupo, obs, bi)=>{
     const nomes = e.itens.map(l=>(l.qtd>1 ? l.qtd+'× ' : '') + l.nome).join(' + ');
     return `
-      <div class="hx-linha hx-combo${noGrupo?' hx-item':''}${nivelAtual()!=='consulta'?' hx-editavel':''}" data-combo="${escapar(e.chave)}" data-venda="${e.vendaId}" title="Toque para editar a venda">
+      <div class="hx-linha hx-combo${noGrupo?' hx-item':''}${nivelAtual()!=='consulta'?' hx-editavel':''}" data-combo="${escapar(e.chave)}" data-venda="${e.vendaId}" title="Toque para ver a venda">
         <div class="hx-mov">${noGrupo ? '' : tagMov(e.m0) + horaMov(e.m0) + copiarHtml(bi)}</div>
         <div class="hx-prod">${escapar(e.titulo)}${nomes?`<small class="hx-cb-itens">${escapar(nomes)}</small>`:''}${obsHtml(obs)}</div>
         <div class="col-cat"><span class="cat">${e.kit ? 'Kit' : 'Combo'}</span></div>
@@ -3811,7 +3828,7 @@ function renderHistorico(){
     const trocoF = troca && (devs.find(l=>l.m.trocoForma)||{m:{}}).m.trocoForma;
     const temValor = b.itens.some(l=>l.v);
     const sub = m0.tipo==='entrada' && m0.fornecedor ? escapar(m0.fornecedor) : '';   // o horário fica embaixo do selo
-    const editavel = m0.vendaId && nivelAtual()!=='consulta';   // 2.26.0: venda (ou troca) inteira
+    const editavel = !!m0.vendaId;   // 2.26.0: venda (ou troca) inteira; 2.37.0: abre os detalhes (Só consulta também vê)
     const loteEd = !m0.vendaId && ehCompra(m0) && m0.loteId && acessoTotal();   // 2.27.0: compra inteira
     // 2.27.0: na troca, ordem fixa (não segue o "Ordenar"): devolvidos (com o item com defeito logo abaixo) · linha · o que o cliente levou
     const porId = (a,b)=>((a.combo?a.m0:a.m).id||'').localeCompare((b.combo?b.m0:b.m).id||'');
@@ -3824,9 +3841,9 @@ function renderHistorico(){
       corpo = g1.map(e=>entradaHtml(e, true)).join('') + (g1.length && resto.length ? '<div class="hx-troca-sep" aria-hidden="true"></div>' : '') + resto.map(e=>entradaHtml(e, true)).join('');
     } else corpo = ents.map(e=>entradaHtml(e, true)).join('');
     return `<div class="hx-grupo">
-      <div class="hx-linha hx-grupo-cab${editavel||loteEd?' hx-editavel':''}"${editavel?` data-venda="${m0.vendaId}" title="${troca ? 'Desfazer esta troca' : 'Editar esta venda'}"`:''}${loteEd?` data-lote="${escapar(m0.loteId)}" title="Editar esta compra"`:''}>
+      <div class="hx-linha hx-grupo-cab${editavel||loteEd?' hx-editavel':''}"${editavel?` data-venda="${m0.vendaId}" title="${troca ? 'Ver esta troca' : 'Ver esta venda'}"`:''}${loteEd?` data-lote="${escapar(m0.loteId)}" title="Ver esta compra"`:''}>
         <div class="hx-mov">${troca ? `<span class="hx-tag dev">${devs.length===b.itens.length ? 'Devolução' : 'Troca'}</span>` : tagMov(m0)}${horaMov(m0)}${copiarHtml(bi)}</div>
-        <div class="hx-prod">${ents.length} ${ents.some(e=>e.combo || e.avulsa)?'itens':'produtos'}${editavel && troca ? ' <span class="hx-editar">Desfazer troca</span>' : ''}${sub?`<small>${sub}</small>`:''}${obsHtml(obsDe(b.itens))}</div>
+        <div class="hx-prod">${ents.length} ${ents.some(e=>e.combo || e.avulsa)?'itens':'produtos'}${editavel && troca && nivelAtual()!=='consulta' ? ' <span class="hx-editar">Desfazer troca</span>' : ''}${sub?`<small>${sub}</small>`:''}${obsHtml(obsDe(b.itens))}</div>
         <div class="col-cat"></div>
         <div class="num col-qtd">${qtd}</div>
         <div class="num hx-valor ${troca ? (total>0?'pos':total<0?'neg':'') : temValor?c:''}">${temValor ? `<b>${total>0?'+':total<0?'−':''}${fmtSem(total)}</b>` : '<span class="hx-sem">—</span>'}${troca ? `<small class="hx-credito">Crédito de ${fmtSem(credito)}${total<0 && trocoF ? ` · troco em ${escapar(nomePagamento(trocoF))}` : ''}</small>` : ''}${(b.itens.find(l=>l.recebidaEm)||{}).recebidaEm ? `<small class="hx-rec-em">recebida em ${fmtData(b.itens.find(l=>l.recebidaEm).recebidaEm).slice(0,5)}</small>` : ''}<span class="hx-qtd-m">${qtd} un.</span></div>
@@ -3844,7 +3861,7 @@ function renderHistorico(){
   cont.innerHTML = dias.map(d=>{
     const { entra, sai, saldo, pend, receb } = somaRodape(d.itens);
     const ds = dataDe(d.data), sem = ['dom','seg','ter','qua','qui','sex','sáb'][ds.getDay()];
-    return `<div class="hx-dia">
+    return `<div class="hx-dia" data-dia="${d.data}">
       <div class="hx-data"><span>${fmtData(d.data)} <small>${sem}</small></span><i></i>
         <button class="hx-copiar" onclick="copiarDiaHistorico('${d.data}')" title="Copiar as movimentações deste dia em texto" aria-label="Copiar as movimentações deste dia">
           <svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button></div>
@@ -3859,15 +3876,12 @@ function renderHistorico(){
   hxRodapePeriodo(linhas);
   // linha "Recebido": toque mostra a venda original (no dia dela)
   cont.querySelectorAll('.hx-linha[data-receb]').forEach(el=>el.addEventListener('click', ()=>hxIrParaVenda(el.dataset.receb, el.dataset.rdata, el.dataset.rmid)));
-  if(nivelAtual()!=='consulta'){   // Só consulta: sem edição
-    // 2.26.0: a venda é a unidade — qualquer toque (simples ou longo) num item de venda abre a "Editar venda" (troca: "Desfazer troca")
-    cont.querySelectorAll('.hx-linha[data-venda]').forEach(el=>{
-      toqueLongo(el, ()=>pedirEdicaoVenda(el.dataset.venda));
-      el.addEventListener('click', ()=>{ if(el._segurou){ el._segurou = false; return; } pedirEdicaoVenda(el.dataset.venda); });
-    });
-  }
-  if(acessoTotal()){   // 2.27.0: compra → "Editar compra"; o resto (inventário, perdas, ajustes…) → Painel do Produto, com a linha destacada
-    cont.querySelectorAll('.hx-linha[data-lote]').forEach(el=>el.addEventListener('click', ()=>pedirEdicaoCompra(el.dataset.lote)));
+  // 2.37.0: clique simples (sem toque e segure) — venda/troca abre primeiro os Detalhes da venda; a edição fica no rodapé
+  cont.querySelectorAll('.hx-linha[data-venda]').forEach(el=>{
+    el.addEventListener('click', ()=>verVenda(el.dataset.venda, el.closest('.hx-dia') && el.closest('.hx-dia').dataset.dia));
+  });
+  if(acessoTotal()){   // compra → Detalhes da compra (2.37.0); o resto (inventário, perdas, ajustes…) → Painel do Produto, com a linha destacada
+    cont.querySelectorAll('.hx-linha[data-lote]').forEach(el=>el.addEventListener('click', ()=>verCompra(el.dataset.lote)));
     cont.querySelectorAll('.hx-linha[data-mid]:not([data-venda]):not([data-lote])').forEach(el=>
       el.addEventListener('click', ()=>hxAbrirNoEstoque(el.dataset.pid, el.dataset.mid)));
   }
@@ -4681,6 +4695,7 @@ function abrir(id){
   const n = document.querySelectorAll('.overlay.aberto').length;   // 2.23.0: o modal aberto por último fica na frente
   el.style.zIndex = n ? String((['modalConfirma','modalSenha','modalAviso'].includes(id) ? 130 : 100) + n) : '';
   el.classList.add('aberto'); modalFotografar(id);
+  navAbriu('m:'+id);   // 2.37.0: "voltar" do celular fecha esta janela
 }
 function fechar(id){
   if(id==='modalFinalizar' && trocaModal) trocaRestaurar();   // 2.25.0: volta a venda do PDV que estava guardada
@@ -4689,6 +4704,7 @@ function fechar(id){
   delete modalFotos[id];
   if(id==='modalConectarCodigo') ccCameraParar();   // desliga a câmera do QR code
   if(CORPO_DE[id]) document.getElementById(CORPO_DE[id]).innerHTML = '';
+  navFechou('m:'+id);
 }
 /* ===== Modais: alterações não salvas (2.22.0) =====
    Ao abrir, o app "fotografa" os campos do modal (e o rascunho guardado em variáveis, como os itens de um combo).
@@ -4815,6 +4831,7 @@ function mostrarView(v){
   if(!viewPermitida(v)) v = viewInicial();   // níveis de acesso (2.14.0)
   if(viewAtual!==v && !['alertas','config','loja'].includes(viewAtual)) viewAnterior = viewAtual;
   viewAtual = v;
+  navTela(v);   // 2.37.0: fora da tela inicial, o "voltar" leva para ela
   Object.entries(VIEWS).forEach(([k,cfg])=>{ document.getElementById(cfg.secao).hidden = (k!==v); });
   document.querySelectorAll('.nav-item[data-nav]').forEach(b=>{
     b.classList.toggle('ativo', b.dataset.nav===v);
@@ -4825,7 +4842,7 @@ function mostrarView(v){
   fecharFab();
   document.getElementById('notif').classList.toggle('ativo', v==='alertas');
   menuMovelFechar(); flFechar();   // 2.30.0: celular — a engrenagem saiu do topo; tudo fica no menu ☰
-  document.getElementById('fab').style.display = (v==='estoque' || v==='historico' || v==='servicos') && nivelAtual()!=='consulta' ? '' : 'none';   // ⊕ no Estoque e no Histórico (o ☰ do PDV aparece pelo CSS)
+  document.getElementById('fab').style.display = (v==='estoque' || v==='servicos') && nivelAtual()!=='consulta' ? '' : 'none';   // ⊕ no Estoque e em Serviços (2.37.0: saiu do Histórico; o ⋯ do PDV aparece pelo CSS)
   document.querySelectorAll('#fabMenu [data-fab]').forEach(b=>b.style.display = b.dataset.fab===v ? '' : 'none');   // cada tela tem as suas ações
   document.body.classList.toggle('modo-historico', v==='historico');   // trava a rolagem da página: só a lista do histórico rola
   document.body.classList.toggle('modo-estoque', v==='estoque' || v==='servicos');   // idem no Estoque e em Serviços: filtros e cabeçalho fixos
@@ -4868,12 +4885,14 @@ function menuMovelAbrir(){
   document.getElementById('menuMovel').setAttribute('aria-hidden','false');
   document.getElementById('btnMenu').setAttribute('aria-expanded','true');
   fecharFab();
+  navAbriu('menu');
 }
 function menuMovelFechar(){
   if(!document.body.classList.contains('menu-movel-aberto')) return;
   document.body.classList.remove('menu-movel-aberto');
   document.getElementById('menuMovel').setAttribute('aria-hidden','true');
   document.getElementById('btnMenu').setAttribute('aria-expanded','false');
+  navFechou('menu');
 }
 document.addEventListener('keydown', e=>{ if(e.key==='Escape') menuMovelFechar(); });
 window.addEventListener('resize', ()=>{ if(window.innerWidth>900) menuMovelFechar(); });
@@ -5101,8 +5120,8 @@ function renderAlertas(){
 
 /* ===== Botão de ação flutuante (⊕) ===== */
 function alternarFab(){ document.getElementById('fabMenu').classList.contains('aberto') ? fecharFab() : abrirFab(); }
-function abrirFab(){ ['fab','fabMenu','fabFundo'].forEach(id=>document.getElementById(id).classList.add('aberto')); }
-function fecharFab(){ ['fab','fabMenu','fabFundo','pdvFab','pdvMenu'].forEach(id=>{ const el = document.getElementById(id); if(el) el.classList.remove('aberto'); }); }
+function abrirFab(){ ['fab','fabMenu','fabFundo'].forEach(id=>document.getElementById(id).classList.add('aberto')); navAbriu('fab'); }
+function fecharFab(){ ['fab','fabMenu','fabFundo','pdvFab','pdvMenu'].forEach(id=>{ const el = document.getElementById(id); if(el) el.classList.remove('aberto'); }); navFechou('fab'); }
 /* PC (mouse): o ⊕ abre só de passar o mouse e fecha ao sair do botão e do menu. Toque continua no clique. */
 (function(){
   const mouse = window.matchMedia && matchMedia('(hover:hover) and (pointer:fine)');
@@ -5119,6 +5138,7 @@ function fecharFab(){ ['fab','fabMenu','fabFundo','pdvFab','pdvMenu'].forEach(id
 function alternarPdvMenu(){
   if(document.getElementById('pdvMenu').classList.contains('aberto')){ fecharFab(); return; }
   ['pdvFab','pdvMenu','fabFundo'].forEach(id=>document.getElementById(id).classList.add('aberto'));
+  navAbriu('fab');
 }
 function pdvMenuAcao(fn){ fecharFab(); fn(); }
 
@@ -5379,10 +5399,38 @@ function renderDesempenho(){
 
 /* 2.29.0: progresso da meta no cartão Desempenho, quando o período escolhido é um dia, uma semana ou um mês */
 function dsMetaProg(tipo, feito){
-  const per = { dia:'dia', semana:'semana', mes:'mes' }[dsPeriodo.tipo]; if(!per) return '';
-  const meta = metasConfig()[per][tipo]; if(!meta) return '';
+  let meta = 0, prop = null;
+  const per = { dia:'dia', semana:'semana', mes:'mes' }[dsPeriodo.tipo];
+  if(per) meta = metasConfig()[per][tipo];
+  else { prop = metaProporcional(tipo, dsPeriodo); if(prop) meta = prop.valor; }   // 2.37.0: Ano e Personalizado
+  if(!meta) return '';
   const pct = Math.round(feito/meta*100), ok = feito>=meta;
-  return `<small class="ds-meta-prog${ok?' ok':''}">${ok ? 'Meta batida · ' : 'Meta '}${fmtBRL(meta)} · ${pct}%</small><span class="ds-meta-barra"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></span>`;
+  const rot = prop ? (ok ? 'Meta do período batida · ' : 'Meta do período ') : (ok ? 'Meta batida · ' : 'Meta ');
+  const tip = prop ? ` data-tip="${escapar(`<b>Meta do período</b><span class='ds-tip-sec'>${prop.como}</span>`)}"` : '';
+  return `<small class="ds-meta-prog${ok?' ok':''}"${tip}>${rot}${fmtBRL(meta)} · ${pct}%</small><span class="ds-meta-barra"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></span>`;
+}
+/* 2.37.0: meta proporcional para períodos que não são dia, semana ou mês (Ano e Personalizado; "Todo o período" não tem).
+   Com meta mensal: soma, mês a mês, meta × (dias do período no mês ÷ dias do mês). Sem mensal: semanal × dias ÷ 7; só diária: × dias. */
+function metaProporcional(tipo, P){
+  if(!P || (P.tipo!=='ano' && P.tipo!=='custom')) return null;
+  const { de, ate } = intervaloDe(P); if(!de || !ate || ate<de) return null;
+  const mc = metasConfig(), mes = mc.mes[tipo], sem = mc.semana[tipo], dia = mc.dia[tipo];
+  const d0 = dataDe(de), d1 = dataDe(ate), dias = Math.round((d1-d0)/86400000)+1;
+  const num = v=>String(Math.round(v*100)/100).replace('.', ',');
+  if(mes){
+    let total = 0, meses = 0; const d = new Date(d0);
+    while(d<=d1){
+      const ano = d.getFullYear(), m = d.getMonth(), diasMes = new Date(ano, m+1, 0).getDate();
+      const fimMes = new Date(ano, m, diasMes), ate2 = fimMes<d1 ? fimMes : d1;
+      const n = Math.round((ate2-d)/86400000)+1;
+      total += mes*n/diasMes; meses += n/diasMes;
+      d.setTime(new Date(ano, m+1, 1).getTime());
+    }
+    return { valor:cent(total), como:`${num(meses)} × meta do mês (${fmtBRL(mes)}), proporcional aos dias de cada mês` };
+  }
+  if(sem) return { valor:cent(sem*dias/7), como:`${dias} dias = ${num(dias/7)} × meta da semana (${fmtBRL(sem)})` };
+  if(dia) return { valor:cent(dia*dias), como:`${dias} × meta do dia (${fmtBRL(dia)})` };
+  return null;
 }
 /* ----- A receber (2.26.0): só aparece se houver pelo menos R$ 0,01 pendente (de qualquer data) ----- */
 function dsBlocoAReceber(){
@@ -5754,34 +5802,72 @@ function dsVerVendas(umDia){
 }
 function dsVendaDetalhe(i){
   const x = dsVendasGrupos[i]; if(!x) return;
+  const voltar = aberto('modalInfo') && dsListaUmDia!==null ? dsListaUmDia : null;   // veio da lista completa: botão para voltar a ela
+  dsListaUmDia = null;
+  vendaDetalheAbrir(x, { voltar });
+}
+/* 2.37.0: "Detalhes da venda" é a mesma janela nas Métricas, no Histórico e no Painel do Produto (ver antes de editar).
+   Caixa: sem custo e sem lucro. O rodapé tem "Editar venda" (ou "Desfazer troca"), que pede a senha fora do Gerente. */
+function vendaDetalheAbrir(x, o){
+  o = o || {};
+  const voltar = o.voltar!=null ? o.voltar : null, semCusto = nivelAtual()==='caixa';
   const linhas = [...x.itens].sort((a,b)=>(a.ajuste?1:0)-(b.ajuste?1:0) || b.receita-a.receita);
   const troca = x.itens.some(v=>v.devolucao);
   const mg = x.receita ? x.lucro/x.receita*100 : NaN;
   const rot = dsVendaRotulo(x);
-  const voltar = aberto('modalInfo') && dsListaUmDia!==null ? dsListaUmDia : null;   // veio da lista completa: botão para voltar a ela
-  dsListaUmDia = null;
+  const obs = (x.itens.find(v=>v.m && v.m.obs) || {}).m;
   abrirInfo(rot==='Vários' ? `Venda de ${fmtData(x.data).slice(0,5)}${x.hora?' às '+x.hora:''}` : rot, `
     ${voltar!==null ? `<button type="button" class="ds-voltar" onclick="dsVerVendas(${voltar})">← Voltar para todas as vendas</button>` : ''}
     <p class="dica" style="margin:0 0 10px">${fmtData(x.data)}${x.hora?' às '+escapar(x.hora):''}${textoPagamentos(x.m)?' · '+escapar(textoPagamentos(x.m) + trocoSufixo(x.m)):''}</p>
-    <div class="ds-vd">
-      <div class="ds-vd-cab"><span>Item</span><span>Valor</span><span>Custo</span><span>Lucro</span></div>
+    ${obs ? `<p class="dica ds-vd-obs">Observação: ${escapar(obs.obs)}</p>` : ''}
+    <div class="ds-vd${semCusto?' sem-custo':''}">
+      <div class="ds-vd-cab"><span>Item</span><span>Valor</span>${semCusto ? '' : '<span>Custo</span><span>Lucro</span>'}</div>
       ${(()=>{ const lin = v=>`<div class="ds-vd-linha${v.ajuste?' ajuste':''}">
         <span>${escapar(v.p.nome)}<small>${v.ajuste ? (v.m.comboKit ? 'ajuste do kit' : 'ajuste do combo') : fmtQtd(v)}${v.m.comboTitulo && !v.ajuste ? ' · combo '+escapar(v.m.comboTitulo) : ''}</small></span>
-        <span>${fmtBRL(v.receita)}</span><span>${v.ajuste ? '—' : fmtBRL(v.custo)}</span><span class="${v.lucro<0?'neg':''}">${fmtBRL(v.lucro)}</span></div>`;
+        <span>${fmtBRL(v.receita)}</span>${semCusto ? '' : `<span>${v.ajuste ? '—' : fmtBRL(v.custo)}</span><span class="${v.lucro<0?'neg':''}">${fmtBRL(v.lucro)}</span>`}</div>`;
         if(!troca) return linhas.map(lin).join('');
         // 2.27.0: troca → itens levados · total da compra nova · devolvidos · crédito da troca
         const comp = linhas.filter(v=>!v.devolucao), dev = linhas.filter(v=>v.devolucao);
-        const sub = (rot, xs, cls)=>{ const r = soma(xs,'receita'), c = soma(xs,'custo'), l = r-c;
-          return `<div class="ds-vd-linha subtotal ${cls}"><span>${rot}</span><span>${fmtBRL(r)}</span><span>${fmtBRL(c)}</span><span class="${l<0?'neg':''}">${fmtBRL(l)}</span></div>`; };
+        const sub = (r0, xs, cls)=>{ const r = soma(xs,'receita'), c = soma(xs,'custo'), l = r-c;
+          return `<div class="ds-vd-linha subtotal ${cls}"><span>${r0}</span><span>${fmtBRL(r)}</span>${semCusto ? '' : `<span>${fmtBRL(c)}</span><span class="${l<0?'neg':''}">${fmtBRL(l)}</span>`}</div>`; };
         return comp.map(lin).join('') + (comp.length ? sub('Total da compra nova', comp, '') : '')
           + dev.map(lin).join('') + (dev.length ? sub('Crédito da troca', dev, 'credito') : ''); })()}
-      <div class="ds-vd-linha total"><span>${troca ? 'Total da troca' : x.recebimento ? 'Total recebido' : x.pend>0.004 ? 'Pago no dia' : 'Total da venda'}<small>margem ${fmtPctDs(mg)}</small></span><span>${fmtBRL(x.receita)}</span><span>${fmtBRL(x.custo)}</span><span class="${x.lucro<0?'neg':''}">${fmtBRL(x.lucro)}</span></div>
+      <div class="ds-vd-linha total"><span>${troca ? 'Total da troca' : x.recebimento ? 'Total recebido' : x.pend>0.004 ? 'Pago no dia' : 'Total da venda'}${semCusto ? '' : `<small>margem ${fmtPctDs(mg)}</small>`}</span><span>${fmtBRL(x.receita)}</span>${semCusto ? '' : `<span>${fmtBRL(x.custo)}</span><span class="${x.lucro<0?'neg':''}">${fmtBRL(x.lucro)}</span>`}</div>
     </div>
     ${x.pend>0.004 ? `<p class="dica" style="margin:10px 0 0">${fmtBRL(x.pend)} ${x.pendRec ? `recebido em ${fmtData(x.pendRec)}: conta nas métricas desse dia` : 'a receber: conta nas métricas no dia do recebimento'}.</p>` : ''}
     ${x.recebimento ? `<p class="dica" style="margin:10px 0 0">Pagamento pendente da venda de ${fmtData(x.m.dataVenda)}${x.m.horaVenda ? ' às '+escapar(x.m.horaVenda) : ''}, recebido em ${fmtData(x.data)}.</p>` : ''}
     ${(()=>{ const vid = x.recebimento ? x.m.refVenda || x.m.vendaId : x.m.vendaId;   // 2.26.0: atalho para a edição da venda
-      if(!vid || nivelAtual()==='consulta' || x.itens.some(v=>v.devolucao)) return '';
-      return `<div class="rodape-modal"><button class="btn btn-claro" onclick="fechar('modalInfo');pedirEdicaoVenda('${escapar(vid)}')">Editar venda</button></div>`; })()}`);
+      if(!vid || nivelAtual()==='consulta') return '';
+      if(troca) return `<div class="rodape-modal"><button class="btn btn-vermelho" onclick="fechar('modalInfo');desfazerTrocaPedir('${escapar(vid)}')">Desfazer troca</button></div>`;
+      return `<div class="rodape-modal"><button class="btn btn-escuro" onclick="fechar('modalInfo');pedirEdicaoVenda('${escapar(vid)}')">Editar venda</button></div>`; })()}`);
+}
+/* 2.37.0: Histórico e Painel do Produto → toque na venda abre primeiro os Detalhes da venda */
+function verVenda(vid, data){
+  if(!vid) return;
+  const deste = v=>(v.mOrig||v.m).vendaId===vid && !v.recebimento;
+  let vs = data ? vendasDe(data, data).filter(deste) : [];
+  if(!vs.length) vs = vendasDe().filter(deste);
+  const x = dsVendasLista(vs)[0];
+  if(!x){ if(vendaEhTroca(vid)) desfazerTrocaPedir(vid); else pedirEdicaoVenda(vid); return; }   // venda sem valor nas Métricas: vai direto
+  vendaDetalheAbrir(x);
+}
+function verVendaDoMov(pid, mid){ const p = prod(pid), m = p && p.movimentacoes.find(x=>x.id===mid); if(m) verVenda(m.vendaId, m.data); }
+/* 2.37.0: Detalhes da compra (compra em lote), com "Editar compra" no rodapé — só Gerente e Administrador (mostra custo) */
+function verCompra(loteId){
+  if(!loteId || !acessoTotal()) return;
+  const partes = compraPartes(loteId); if(!partes.length) return;
+  const m0 = partes[0].m, total = cent(partes.reduce((t,x)=>t + x.m.qtd*(x.m.custoUnit||0), 0)), un = partes.reduce((t,x)=>t + x.m.qtd, 0);
+  const forn = [...new Set(partes.map(x=>x.m.fornecedor).filter(Boolean))].join(', ');
+  const obs = (partes.find(x=>x.m.obs) || {}).m;
+  abrirInfo('Compra de mercadoria', `
+    <p class="dica" style="margin:0 0 10px">${fmtData(m0.data)}${m0.hora?' às '+escapar(m0.hora):''}${forn ? ' · Fornecedor: '+escapar(forn) : ''}</p>
+    ${obs ? `<p class="dica ds-vd-obs">Observação: ${escapar(obs.obs)}</p>` : ''}
+    <div class="ds-vd ds-vd-compra">
+      <div class="ds-vd-cab"><span>Item</span><span>Qtd</span><span>Custo un.</span><span>Total</span></div>
+      ${partes.map(({p,m})=>`<div class="ds-vd-linha"><span>${escapar(p.nome)}${p.marca?`<small>${escapar(p.marca)}</small>`:''}</span><span>${m.qtd} un.</span><span>${fmtBRL(m.custoUnit||0)}</span><span>${fmtBRL(cent(m.qtd*(m.custoUnit||0)))}</span></div>`).join('')}
+      <div class="ds-vd-linha total"><span>Total da compra<small>${partes.length} ${partes.length===1?'item':'itens'} · ${un} un.</small></span><span></span><span></span><span>${fmtBRL(total)}</span></div>
+    </div>
+    <div class="rodape-modal"><button class="btn btn-escuro" onclick="fechar('modalInfo');pedirEdicaoCompra('${escapar(loteId)}')">Editar compra</button></div>`);
 }
 
 function dsBlocoDescontos(vendas){
@@ -9492,6 +9578,70 @@ function hxZebrar(raiz){
     });
   });
 }
+
+/* =========================================================
+   2.37.0 — GESTO/BOTÃO "VOLTAR" (celular e navegador)
+   Cada janela ou painel aberto (modais, menu ☰, Filtros, opções do ⊕) ganha um passo no histórico do navegador:
+   o "voltar" fecha só a de cima (com o mesmo cuidado do ×: alteração não salva pergunta antes). Sem janela aberta,
+   fora da tela inicial, o "voltar" leva para a tela inicial; na tela inicial, sai do app como antes.
+   Um único passo extra no histórico ("guarda") existe enquanto houver alguma camada aberta. Abrir e fechar pelo
+   próprio app só marcam a lista; a sincronização com o histórico é feita uma vez, logo depois (fechar uma janela e
+   abrir outra em seguida não desencontra o histórico — history.back() é assíncrono).
+   ========================================================= */
+/* (navCamadas fica no topo do arquivo: janelas podem abrir antes de chegar aqui) */
+let navGuarda = false;     // o passo extra está no topo do histórico
+let navVoltando = false;   // o app pediu history.back() e espera o popstate
+let navAgendado = false;
+function navSincronizar(){
+  if(navAgendado) return;
+  navAgendado = true;
+  setTimeout(()=>{ navAgendado = false; navAplicar(); }, 0);
+}
+function navAplicar(){
+  if(navVoltando) return;   // o popstate chama de novo
+  const quer = navCamadas.length > 0;
+  try{
+    if(quer && !navGuarda){ history.pushState({ ce:1 }, ''); navGuarda = true; }
+    else if(!quer && navGuarda){ navVoltando = true; history.back(); }
+  }catch(e){ navVoltando = false; }
+}
+function navAbriu(c){
+  if(navCamadas.includes(c)) return;
+  navCamadas.push(c);
+  navSincronizar();
+}
+function navFechou(c){
+  const i = navCamadas.lastIndexOf(c); if(i<0) return;
+  navCamadas.splice(i, 1);
+  navSincronizar();
+}
+function navTela(v){
+  const ini = viewInicial(), tem = navCamadas.includes('__tela');
+  if(v!==ini && !tem) navAbriu('__tela');
+  else if(v===ini && tem) navFechou('__tela');
+}
+function navPedirFechar(c){
+  if(c==='__tela'){ navFechou(c); mostrarView(viewInicial()); return; }
+  if(c==='menu') return menuMovelFechar();
+  if(c==='fl') return flFechar();
+  if(c==='fab') return fecharFab();
+  if(c.startsWith('m:')){
+    const id = c.slice(2);
+    if(!aberto(id)){ navFechou(c); return; }
+    if(id==='modalConfirma') return cancelarConfirma();
+    if(id==='modalSenha') return cancelarSenha();
+    return fecharModal(id);   // alteração não salva: pergunta (a janela fica se a pessoa continuar editando)
+  }
+  navFechou(c);
+}
+window.addEventListener('popstate', ()=>{
+  if(navVoltando){ navVoltando = false; navGuarda = false; navAplicar(); return; }
+  if(!navGuarda) return;      // passo que não é nosso: deixa o navegador seguir
+  navGuarda = false;          // o "voltar" da pessoa consumiu a guarda
+  const c = navCamadas[navCamadas.length-1];
+  if(c){ try{ navPedirFechar(c); }catch(e){} }
+  navSincronizar();           // ainda há camada aberta (ou a pergunta "Descartar?"): a guarda volta
+});
 
 /* ===== Início ===== */
 document.getElementById('versao').textContent = VERSAO;   // a versão aparece só em Configurações

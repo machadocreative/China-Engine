@@ -26,15 +26,16 @@ Expansão para outras lojas (anotado em 02/12/2026):
   - Pode mexer nas configurações da loja: módulos (Serviços, Promoções, Combos e Kits e outros ajustes da loja), backups e outras opções de sistema que venham depois.
   - **Não pode** alterar dados da loja (preços, custos, estoque, vendas e outras edições): essas ações sempre pedem a **senha do gerente**, que o Operador nunca vê.
   - Não aparece na lista de "Aparelhos conectados" da loja.
+- **Problemática em aberto: brinquedos (Toys)**: estatística por personagem e franquia sem complicar o cadastro (similares, sem código de barras, itens sortidos, fornecedor e qualidade no nome). Ainda não é uma função decidida: os caminhos pensados estão anotados para quando o cadastro atual não der conta.
 - **Resumo do Telegram em grupo**: para outra loja, o robô pode mandar o resumo do dia num grupo do Telegram com as pessoas da loja. É mais simples de configurar, mas todos do grupo veem o mesmo texto: é preciso escolher se o grupo recebe lucro e custo.
 - **Vale-compra (ou vale-troca)**: código de barras de uso único com um valor, impresso em etiqueta para entregar ao cliente. Serve para a sobra de uma troca e para promoções, como sorteios de vale-compra na loja. No PDV, é bipado como forma de pagamento e deixa de valer depois de usado.
 - **Backup automático no Google Drive** (Google Apps Script): cópia diária ou semanal dos dados de cada loja numa pasta do Drive, com limpeza dos arquivos antigos e aviso por e-mail em caso de falha. Já pensado para várias lojas.
 - **Numeração das vendas**: cada venda com um número curto (ex.: 2612-014), para achar uma venda no Histórico, citar num recibo e ligar troca e fiado à venda original.
 - **Venda só pelo PDV?** Decidir se o motivo "Venda" continua em Registrar saída (Estoque) ou se, como o fiado, a venda passa a ser feita só pelo PDV.
-- **Movimentação avulsa pelo PDV**: talvez o botão "Nova movimentação avulsa" do Histórico deixe de existir e tudo (produto avulso e serviço) passe a ser feito no PDV.
 - **Manual do usuário em linguagem simples**: guia passo a passo das telas e tarefas do dia a dia (vender, trocar, registrar compra, fechar o caixa). Fica para quando as funções estiverem estáveis, para o manual não ficar desatualizado logo.
 - **Desativar o botão "Copiar texto" do Histórico** (por dia e por movimentação), depois que o gerente estiver acostumado a usar os filtros em vez de copiar e colar o texto para si.
 - **Reduzir e simplificar as janelas (modais)**: na 2.26.0 são 33, algumas com funções parecidas (ex.: Novo produto × aba Dados do Painel do Produto; Registrar entrada × Compra em lote).
+- **Variações de produto, ligadas por categoria** (próxima versão, depois de aprovar o visual): em Ajustes da Loja → Categorias, uma chave "Usar variações" e o nome da variação de cada categoria (Toys = "Personagem"). Dentro dela, cada produto pode ter variações com estoque próprio. O PDV pergunta qual saiu, e as Métricas mostram as variações que mais vendem.
 - **Retomar os Kits** (pendência): os Kits por etapas ficam guardados e escondidos, já com o resumo de lucro por faixa e as etapas por categoria (categorias inteiras + produtos específicos − exceções). Voltam quando fizer sentido para a loja.
 
 Próximas etapas do módulo financeiro (iniciado na 0.4.0 com o Faturamento MEI),
@@ -44,6 +45,26 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 - Exportação em `.ofx`.
 - Registro do tipo de recebimento na saída (venda em espécie, cartão de crédito, Pix, conta bancária em que foi recebido etc.).
 - Emissão/registro de recibo fiscal.
+
+---
+
+## [2.37.0] - 2026-12-25
+
+### Adicionado
+
+- **"Voltar" do celular fecha a janela, não o app**: o gesto ou botão voltar fecha só o que está por cima (janela, menu ☰, Filtros, opções do ⊕), um de cada vez. Se houver alteração não salva, pergunta antes de descartar; voltar de novo fecha só a pergunta e a edição continua. Sem nada aberto, fora do PDV, o voltar leva para o PDV; no PDV, sai do app como antes.
+- **PDV: "Cadastrar novo produto" quando o código não é reconhecido**: o aviso "Código não encontrado" ganha um botão que abre o Novo produto com o código de barras já preenchido. Depois de salvar, o produto entra na venda. Só aparece para código de barras (números); para um nome digitado, não aparece, para não confundir com produto avulso. No nível Caixa, pede a senha do gerente.
+- **Métricas: meta proporcional**: no ano e no período personalizado, a barra de meta usa uma meta proporcional ao período ("Meta do período"). Com meta do mês: 2 meses = 2 × a meta do mês; o ano = 12 ×; meses incompletos contam pelos dias. Sem meta do mês, usa a da semana (por 7 dias) ou a do dia. Tocando no valor, o app mostra como a conta foi feita. Em "Todo o período", não há meta.
+- **Detalhes da compra**: no Histórico e no Painel do Produto, o clique numa compra abre primeiro a compra (data, fornecedor, itens com quantidade, custo e total), com o botão "Editar compra" no rodapé. Como os custos, só para Gerente e Administrador.
+
+### Alterado
+
+- **Ver antes de editar**: no Histórico e no Painel do Produto, o clique numa venda abre primeiro os Detalhes da venda (a mesma janela das Métricas), com "Editar venda" no rodapé (ou "Desfazer troca", numa troca). No nível Caixa, os Detalhes não mostram custo nem lucro, e editar continua pedindo a senha do gerente. No nível Consulta, dá para ver, sem o botão de editar.
+- **Clique simples no Histórico e no Painel do Produto**: tudo abre com o clique, inclusive as "outras movimentações" (perda, ajuste, uso interno…), que antes só abriam segurando. O "toque e segure" fica só nas Ações rápidas do Estoque.
+
+### Removido
+
+- **"Nova movimentação avulsa" no Histórico**: o ⊕ do Histórico saiu. Produto avulso, serviço avulso e combo avulso ficam só no PDV.
 
 ---
 
