@@ -26,7 +26,7 @@ Expansão para outras lojas (anotado em 02/12/2026):
   - Pode mexer nas configurações da loja: módulos (Serviços, Promoções, Combos e Kits e outros ajustes da loja), backups e outras opções de sistema que venham depois.
   - **Não pode** alterar dados da loja (preços, custos, estoque, vendas e outras edições): essas ações sempre pedem a **senha do gerente**, que o Operador nunca vê.
   - Não aparece na lista de "Aparelhos conectados" da loja.
-- **Problemática em aberto: brinquedos (Toys)**: estatística por personagem e franquia sem complicar o cadastro (similares, sem código de barras, itens sortidos, fornecedor e qualidade no nome). Ainda não é uma função decidida: os caminhos pensados estão anotados para quando o cadastro atual não der conta.
+- **Problemática em aberto: brinquedos (Toys)**: estatística por personagem e franquia sem complicar o cadastro (similares, sem código de barras, itens sortidos, fornecedor e qualidade no nome). Ainda não é uma função decidida: os caminhos pensados estão anotados para quando o cadastro atual não der conta. A estatística por personagem saiu na 2.38.0 (Variações de produto); franquia e fornecedor continuam em aberto.
 - **Resumo do Telegram em grupo**: para outra loja, o robô pode mandar o resumo do dia num grupo do Telegram com as pessoas da loja. É mais simples de configurar, mas todos do grupo veem o mesmo texto: é preciso escolher se o grupo recebe lucro e custo.
 - **Vale-compra (ou vale-troca)**: código de barras de uso único com um valor, impresso em etiqueta para entregar ao cliente. Serve para a sobra de uma troca e para promoções, como sorteios de vale-compra na loja. No PDV, é bipado como forma de pagamento e deixa de valer depois de usado.
 - **Backup automático no Google Drive** (Google Apps Script): cópia diária ou semanal dos dados de cada loja numa pasta do Drive, com limpeza dos arquivos antigos e aviso por e-mail em caso de falha. Já pensado para várias lojas.
@@ -35,7 +35,6 @@ Expansão para outras lojas (anotado em 02/12/2026):
 - **Manual do usuário em linguagem simples**: guia passo a passo das telas e tarefas do dia a dia (vender, trocar, registrar compra, fechar o caixa). Fica para quando as funções estiverem estáveis, para o manual não ficar desatualizado logo.
 - **Desativar o botão "Copiar texto" do Histórico** (por dia e por movimentação), depois que o gerente estiver acostumado a usar os filtros em vez de copiar e colar o texto para si.
 - **Reduzir e simplificar as janelas (modais)**: na 2.26.0 são 33, algumas com funções parecidas (ex.: Novo produto × aba Dados do Painel do Produto; Registrar entrada × Compra em lote).
-- **Variações de produto, ligadas por categoria** (próxima versão, depois de aprovar o visual): em Ajustes da Loja → Categorias, uma chave "Usar variações" e o nome da variação de cada categoria (Toys = "Personagem"). Dentro dela, cada produto pode ter variações com estoque próprio. O PDV pergunta qual saiu, e as Métricas mostram as variações que mais vendem.
 - **Retomar os Kits** (pendência): os Kits por etapas ficam guardados e escondidos, já com o resumo de lucro por faixa e as etapas por categoria (categorias inteiras + produtos específicos − exceções). Voltam quando fizer sentido para a loja.
 
 Próximas etapas do módulo financeiro (iniciado na 0.4.0 com o Faturamento MEI),
@@ -45,6 +44,24 @@ integrando as movimentações de entrada e saída com a gestão financeira da lo
 - Exportação em `.ofx`.
 - Registro do tipo de recebimento na saída (venda em espécie, cartão de crédito, Pix, conta bancária em que foi recebido etc.).
 - Emissão/registro de recibo fiscal.
+
+---
+
+## [2.38.0] - 2026-12-25
+
+### Adicionado
+
+- **Variações de produto, ligadas por categoria** (ex.: Toys → "Personagem"). Cada produto pode ter variações com estoque próprio; o preço, o código de barras, o estoque mínimo e o custo continuam no produto.
+  - **Ajustes da Loja → Categorias**: ao editar uma categoria, a chave "Usar variações" e o nome da variação. Não desliga enquanto houver produto com variações. Renomear a categoria leva a configuração junto.
+  - **Cadastro e Painel do Produto → Dados**: lista das variações com o estoque de cada uma, para incluir, renomear ou tirar (só a que está sem estoque). Essas mudanças valem na hora, sem precisar de "Salvar alterações". Um produto com variações só muda para outra categoria que também use variações.
+  - **"Não definido"**: o estoque que o produto já tinha fica em "Não definido" até ser distribuído. A janela **Distribuir** (no cadastro e no Painel → Estoque) diz quantas unidades são de cada variação, sem mexer no total; serve também para corrigir as quantidades. Um produto novo cadastrado com inventário já abre essa janela.
+  - **PDV**: ao ler o código ou escolher o produto, abre a janela "Qual personagem?" com o estoque de cada um. Variação sem estoque não dá para escolher, e "Não definido" aparece enquanto tiver unidade. Buscando pelo nome da variação ("kakashi"), ela vem primeiro e o Enter escolhe. A linha da venda mostra "Personagem: Sasuke"; tocando nela, dá para trocar. O visor e a tela do cliente mostram "Produto · Personagem". Combo com produto de variações pergunta qual saiu (se ficar sem escolha, o Finalizar pergunta antes de seguir).
+  - **Devolução / troca**: pergunta qual variação voltou, e o produto volta para o estoque dela. Na compra nova da troca, a escolha é igual à do PDV.
+  - **Compra em lote**: cada linha tem a variação (padrão "Não definido"). O botão **"+ Outro personagem"** cria a linha seguinte com o mesmo produto e custo, já na próxima variação. A Editar compra mostra e muda a variação de cada linha.
+  - **Registrar saída, Editar movimentação e Editar venda**: escolhem ou trocam a variação. O estoque de cada variação não pode ficar negativo.
+  - **Histórico, Copiar, resumo do Telegram, Excel, log, Detalhes da venda/compra e notificações**: aparecem como "Produto · Personagem". A busca do Histórico também acha pelo nome da variação.
+  - **Busca**: o nome da variação também acha o produto (PDV, Estoque, compra, combos e divulgações).
+  - **Métricas**: o produto continua somado em "Produtos mais vendidos". Tocando num produto com variações, abre a lista das que mais saíram no período e das que têm estoque e não venderam.
 
 ---
 

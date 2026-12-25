@@ -10,3 +10,6 @@ Thumbs.db
 *.keystore
 *.jks
 *.p12
+
+# Chave do bot
+Chinego Bot Telegram.txt

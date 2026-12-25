@@ -1,7 +1,7 @@
 /* =========================================================
    CONFIGURAÇÃO
    ========================================================= */
-const VERSAO = '2.37.0';
+const VERSAO = '2.38.0';
 const navCamadas = [];   // 2.37.0 gesto voltar (ver mais abaixo): da mais antiga para a de cima: 'm:<id>', 'menu', 'fl', 'fab', '__tela'
 const CHAVE = 'chinatown_estoque_v1';
 
@@ -70,6 +70,33 @@ function ultimoCustoDe(p){
 function aReceberDe(p){
   return saidas(p).filter(m=>m.motivo==='A receber' && !m.recebido).reduce((s,m)=>s+m.qtd,0);
 }
+/* ----- Variações de produto (2.38.0), ligadas por categoria -----
+   estado.config.variacoes = { '<categoria>': '<nome da variação>' } (ex.: { Toys:'Personagem' }): categoria ligada.
+   p.variacoes = [{ id, nome, removida? }]: opcional por produto (sem variações, funciona como antes).
+   Movimentação com m.var = id da variação; sem m.var = "Não definido" (estoque antigo ou sem escolha).
+   p.varAjustes = [{ id, data, hora, de, para, qtd }]: distribuição entre variações (o total do produto não muda;
+   de/para '' = Não definido). Preço, código de barras, mínimo e lotes/FIFO continuam no produto. */
+function varConfig(){ return (estado.config && estado.config.variacoes) || {}; }
+function catVariacao(cat){ const v = varConfig(); return cat && v[cat] ? v[cat] : ''; }   // nome da variação da categoria ("Personagem") ou ''
+function varsAtivas(p){ return ((p && p.variacoes) || []).filter(v=>!v.removida); }
+function temVariacoes(p){ return !!(p && !p.servico && catVariacao(p.categoria) && varsAtivas(p).length); }
+function varDe(p, vid){ return vid ? ((p && p.variacoes) || []).find(v=>v.id===vid) || null : null; }
+function varNome(p, vid){ const v = varDe(p, vid); return v ? v.nome : ''; }
+function varRotulo(p){ return catVariacao(p && p.categoria) || 'Variação'; }
+function nomeVar(p, vid){ const n = varNome(p, vid); return n ? `${p.nome} · ${n}` : (p ? p.nome : ''); }
+function varChave(p, m){ return m.var && varDe(p, m.var) ? m.var : ''; }
+/* estoque de uma variação ('' = Não definido) */
+function estoqueVar(p, vid){
+  vid = vid || '';
+  let s = 0;
+  p.movimentacoes.forEach(m=>{ if(varChave(p, m)!==vid) return; if(m.tipo==='entrada') s += m.qtd; else if(m.tipo==='saida') s -= m.qtd; });
+  (p.varAjustes||[]).forEach(a=>{ if((varDe(p, a.para) ? a.para : '')===vid) s += a.qtd; if((varDe(p, a.de) ? a.de : '')===vid) s -= a.qtd; });
+  return s;
+}
+/* variações que aparecem nas listas: as ativas e alguma tirada que, por edição antiga, voltou a ter estoque */
+function varsVisiveis(p){ return ((p && p.variacoes) || []).filter(v=>!v.removida || estoqueVar(p, v.id)!==0); }
+function produtosComVariacoes(cat){ return estado.produtos.filter(p=>p.categoria===cat && varsAtivas(p).length); }
+function varAtribuir(m, vid){ if(vid) m.var = vid; else delete m.var; return m; }
 function composicaoEstoque(p){
   const lotes = [...entradas(p)].sort((a,b)=>a.data.localeCompare(b.data))
                 .map(m=>({custo:m.custoUnit, qtd:m.qtd}));
@@ -206,7 +233,7 @@ function buscar(lista, q, campos, ordenar=true){
 }
 function buscarAte(lista, q, campos, n){ const r = buscar(lista, q, campos), out = r.slice(0, n); out.aprox = r.aprox; return out;
 }
-const camposProduto = p=>[p.nome, p.marca, p.codigo, p.codigoBarras, p.categoria];
+const camposProduto = p=>[p.nome, p.marca, p.codigo, p.codigoBarras, p.categoria, ...varsAtivas(p).map(v=>v.nome)];   // 2.38.0: o nome da variação também acha o produto
 
 function render(){
   flContar();   // 2.31.0: número de filtros ligados no botão "Filtros" do celular
@@ -412,6 +439,7 @@ function acaoDuplicar(){
   document.getElementById('pPreco').value = p.preco||'';
   document.getElementById('pMinimo').value = p.minimo||0;
   produtoFotoDuplicada = p.foto || '';
+  varRasc = varsAtivas(p).map(v=>({ id:uid(), nome:v.nome })); varSecRender('p');   // 2.38.0: as variações vêm junto (sem estoque)
   setTimeout(()=>{ const n = document.getElementById('pNome'); n.focus(); n.select(); }, 100);
   toast('Confira o nome, o modelo e o código de barras antes de salvar.');
 }
@@ -456,6 +484,7 @@ function abrirProduto(id){
   document.getElementById('pQtdInicial').value = '';
   document.getElementById('pCustoInicial').value = '';
   inventarioPendente = null;
+  varRasc = []; varEditando = null; varSecRender('p');   // 2.38.0
   abrir('modalProduto');
   if(!p) setTimeout(()=>document.getElementById('pCodigoBarras').focus(), 80);   // pronto para o leitor USB
 }
@@ -482,6 +511,7 @@ function salvarProduto(){
 
   if(id){
     const p = prod(id);
+    if(varBloqueiaCategoria(p, dados.categoria)) return;   // 2.38.0
     const precoMudou = Math.abs((dados.preco||0) - (p.preco||0)) > 0.001;
     const aplicar = ()=>{
       registrarLog('cadastro', 'Produto editado', dados.nome + (precoMudou ? ` · preço ${brl(p.preco)} → ${brl(dados.preco)}` : ''));
@@ -500,7 +530,9 @@ function salvarProduto(){
     if(temIni && qIni<1){ toast('Informe a quantidade do inventário.'); document.getElementById('pQtdInicial').focus(); return; }
     const movs = qIni>0 ? [{ id:uid(), tipo:'entrada', inicial:true, data:hoje(), qtd:qIni, custoUnit:cIni }] : [];
     const novoId = uid();
-    estado.produtos.push({ id:novoId, ...dados, ...(produtoFotoDuplicada?{foto:produtoFotoDuplicada}:{}), movimentacoes:movs });
+    const vars = catVariacao(dados.categoria) && varRasc.length ? varRasc.map(v=>({ id:v.id, nome:v.nome })) : null;   // 2.38.0
+    estado.produtos.push({ id:novoId, ...dados, ...(produtoFotoDuplicada?{foto:produtoFotoDuplicada}:{}), ...(vars ? { variacoes:vars } : {}), movimentacoes:movs });
+    varRasc = [];
     produtoFotoDuplicada = '';
     registrarLog('cadastro', 'Produto criado', `${dados.nome}${dados.marca?' · '+dados.marca:''} · ${brl(dados.preco)}${qIni>0?' · '+qIni+' un. de inventário':''}`);
     const itInv = inventarioPendente && (estado.inventario||[]).find(x=>x.id===inventarioPendente);
@@ -508,6 +540,7 @@ function salvarProduto(){
     salvar(); fechar('modalProduto'); render(); renderViewAtual();
     toast(qIni>0 ? `Produto salvo com ${qIni} un. de inventário.` : 'Produto salvo.');
     if(pdvCadastroCodigo){ pdvCadastroCodigo = null; if(viewAtual==='pdv'){ const np = prod(novoId); if(np) setTimeout(()=>pdvProdutoLido(np), 50); } }   // 2.37.0: veio do PDV → entra na venda
+    else if(vars && qIni>0 && acessoTotal()) setTimeout(()=>distAbrir(novoId), 150);   // 2.38.0: já distribui o inventário entre as variações
   }
 }
 function excluirProduto(){ excluirProdutoId(document.getElementById('produtoId').value); }
@@ -733,7 +766,7 @@ function comboResumo(c){
   if(comboEhKit(c)) return (c.etapas||[]).map(e=>e.nome + (e.opcional ? ' (opcional)' : '')).join(' + ');
   return (c.itens||[]).map(it=>{ const p = comboItemProd(it); return (it.qtd>1 ? it.qtd+'× ' : '') + (p ? p.nome : 'item removido'); }).join(' + ');
 }
-function qtdNaVenda(pid, excetoI){ return pdv.itens.reduce((s,x,i)=>s + (x.pid===pid && i!==excetoI ? x.qtd : 0), 0); }
+function qtdNaVenda(pid, excetoI, vid){ return pdv.itens.reduce((s,x,i)=>s + (x.pid===pid && i!==excetoI && (vid===undefined || (x.var||'')===vid) ? x.qtd : 0), 0); }   // 2.38.0: vid = só daquela variação ('' = Não definido)
 
 /* Contas da venda em andamento */
 function pdvResumo(){
@@ -960,6 +993,7 @@ function pdvCodigoLido(cod){ document.getElementById('pdvBusca').value = cod; pd
 function pdvCamera(){ vendaScanAtivo = true; abrirScanner(); }
 
 function pdvProdutoLido(p){
+  const q = val('pdvBusca').trim();   // 2.38.0: buscou pelo nome da variação ("kakashi")? ela vem primeiro na lista
   pdvLimparBusca();
   if(pdv.ativa && pdv.fase==='devolucao'){ pdvDevAdicionar(p.id); return; }
   if(!pdv.ativa || pdv.consulta){   // consulta de preço: não entra na venda
@@ -968,18 +1002,50 @@ function pdvProdutoLido(p){
     renderPdv(); pdvFocar();
     return;
   }
-  pdvAdicionar(p.id);
+  pdvAdicionar(p.id, undefined, q);
 }
-function pdvAdicionar(pid){
+function pdvAdicionar(pid, vid, q){
   const p = prod(pid); if(!p) return;
   if(!pdv.ativa) pdv = { ...pdvVazio(), ativa:true };
   const erro = (titulo, texto)=>{ pdvVisor = { tipo:'erro', titulo, texto, pid }; renderPdv(); pdvFocar(); };
   if(!(p.preco>0)) return erro('Produto sem preço de venda', `Cadastre o preço de “${p.nome}” no Estoque antes de vender.`);
-  const est = estoqueDe(p), it = pdv.itens.find(x=>x.pid===pid && !x.cb), qtd = qtdNaVenda(pid) + 1;
-  if(qtd>est) return erro(est<=0 ? 'Sem estoque' : 'Estoque insuficiente', est<=0 ? p.nome : `${p.nome}: só há ${est} un. em estoque.`);
-  if(it) it.qtd += 1; else pdv.itens.push({ pid, qtd:1 });
-  pdvVisor = { tipo:'produto', pid, modo:'adicionado' };
+  const est = estoqueDe(p), comVar = temVariacoes(p);
+  if(qtdNaVenda(pid) + 1 > est) return erro(est<=0 ? 'Sem estoque' : 'Estoque insuficiente', est<=0 ? p.nome : `${p.nome}: só há ${est} un. em estoque.`);
+  if(comVar && vid===undefined){   // 2.38.0: produto com variações → o caixa escolhe qual saiu
+    varEscolher(pid, v=>pdvAdicionar(pid, v), { venda:true, q, naVenda:v=>qtdNaVenda(pid, -1, v) });
+    return;
+  }
+  const v = comVar ? (vid||'') : undefined;
+  if(comVar){
+    const ev = estoqueVar(p, v);
+    if(qtdNaVenda(pid, -1, v) + 1 > ev) return erro(ev<=0 ? 'Sem estoque' : 'Estoque insuficiente', ev<=0 ? nomeVar(p, v) : `${nomeVar(p, v)}: só há ${ev} un. em estoque.`);
+  }
+  const it = pdv.itens.find(x=>x.pid===pid && !x.cb && (!comVar || (x.var||'')===v));
+  if(it) it.qtd += 1; else pdv.itens.push(comVar ? { pid, qtd:1, var:v } : { pid, qtd:1 });
+  pdvVisor = { tipo:'produto', pid, modo:'adicionado', ...(comVar ? { var:v } : {}) };
   pdvGuardar(); renderPdv(); pdvFocar();
+}
+/* 2.38.0: item de produto com variações que entrou sem a escolha (combo, venda antiga): pergunta antes de seguir */
+function pdvFaltaVar(){ return pdv.itens.findIndex(x=>x.pid && !x.av && !x.sid && x.var===undefined && temVariacoes(prod(x.pid))); }
+function pdvGarantirVars(depois){
+  const i = pdvFaltaVar(); if(i<0){ if(depois) depois(); return; }
+  const it = pdv.itens[i], p = prod(it.pid);
+  varEscolher(it.pid, v=>{ if(pdv.itens[i]===it){ it.var = v; pdvGuardar(); renderPdv(); } pdvGarantirVars(depois); },
+    { venda:true, naVenda:v=>qtdNaVenda(it.pid, i, v), titulo:`Qual ${varRotulo(p).toLowerCase()}?`, dica:it.cb ? `Item do combo${it.qtd>1 ? ` (${it.qtd} un.)` : ''}: escolha o ${varRotulo(p).toLowerCase()}.` : '' });
+}
+/* trocar a variação de uma linha da venda (toque no nome da variação) */
+function pdvTrocarVar(i){
+  const it = pdv.itens[i], p = it && prod(it.pid); if(!p || !temVariacoes(p)) return;
+  varEscolher(it.pid, v=>{
+    if(pdv.itens[i]!==it) return;
+    const livre = estoqueVar(p, v) - qtdNaVenda(it.pid, i, v);
+    if(it.qtd > livre){ toast(livre>0 ? `Só há ${livre} un. de ${nomeVar(p, v)}.` : `Sem estoque de ${nomeVar(p, v)}.`); return; }
+    it.var = v;
+    const j = it.cb ? -1 : pdv.itens.findIndex((x,k)=>k!==i && !x.cb && x.pid===it.pid && (x.var||'')===v);
+    if(j>=0){ pdv.itens[j].qtd += it.qtd; pdv.itens.splice(i,1); }   // já havia uma linha dessa variação: junta
+    pdvVisor = { tipo:'produto', pid:it.pid, modo:'adicionado', var:v };
+    pdvGuardar(); renderPdv(); pdvFocar();
+  }, { venda:true, atual:it.var===undefined ? null : (it.var||''), naVenda:v=>qtdNaVenda(it.pid, i, v) });
 }
 /* ----- Troca / devolução (2.24.0) -----
    1º "Devolução": cada produto lido entra como crédito (preço atual; o gerente pode mudar o valor).
@@ -1068,14 +1134,14 @@ const DV_CAM = '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1
 function dvRender(){
   const r = dvResumo(), corpo = document.getElementById('dvCorpo'), rod = document.getElementById('dvRodape');
   document.getElementById('dvTitulo').textContent = dv.fase==='compra' ? 'Troca: compra nova' : 'Devolução / troca';
-  const resumoDev = `<div class="dv-resumo-dev"><span>Devolvidos: ${r.devs.map(l=>`${l.qtd>1?l.qtd+'× ':''}${escapar(prod(l.pid).nome)}${l.avaria?' <em class="dv-av">defeito</em>':''}`).join(', ')}</span>
+  const resumoDev = `<div class="dv-resumo-dev"><span>Devolvidos: ${r.devs.map(l=>`${l.qtd>1?l.qtd+'× ':''}${escapar(nomeVar(prod(l.pid), l.var))}${l.avaria?' <em class="dv-av">defeito</em>':''}`).join(', ')}</span>
     <b>Crédito ${fmtBRL(r.credito)}</b></div>`;
   if(dv.fase==='dev'){
     corpo.innerHTML = `<label class="pdv-fin-rot">Produtos devolvidos</label>
       <div class="dv-linhas">${dv.linhas.map((l,i)=>{
         const p = l.pid && prod(l.pid);
         return `<div class="dv-linha">
-          ${p ? `<div class="dv-prod"><span><b>${escapar(p.nome)}</b>${p.marca?`<small>${escapar(p.marca)}</small>`:''}</span>
+          ${p ? `<div class="dv-prod"><span><b>${escapar(p.nome)}</b>${temVariacoes(p) ? `<small>${escapar(varRotulo(p))}: ${escapar(varNome(p, l.var) || 'Não definido')}</small>` : ''}${p.marca?`<small>${escapar(p.marca)}</small>`:''}</span>
               <button type="button" class="btn btn-claro btn-mini" onclick="dvTrocarProduto(${i})">Trocar produto</button></div>`
             : `<div class="dv-prod-busca"><div class="campo-busca dv-busca">${BUSCA_LUPA}
                 <input type="search" enterkeyhint="search" id="dvBusca_${l.k}" data-ao-ler="dvLido" placeholder="Nome do produto ou código de barras" autocomplete="off"
@@ -1109,7 +1175,7 @@ function dvRender(){
         <div class="cb-sugestoes" id="dvCompraSug"></div></div>
         <button type="button" class="btn btn-claro cod-btn so-celular" onclick="abrirScanner('dvCompraBusca')" title="Ler o código com a câmera" aria-label="Ler o código com a câmera">${DV_CAM}</button></div>
       <ul class="cb-itens dv-itens">${r.itens.length ? r.itens.map(x=>`
-        <li class="mc-item"><span class="cb-item-nome">${escapar(x.p.nome)}${x.it.sid?'<em class="pdv-serv-tag">Serviço</em>':''}<small>${fmtBRL(x.unit)} cada</small></span>
+        <li class="mc-item"><span class="cb-item-nome">${escapar(x.it.pid ? nomeVar(x.p, x.it.var) : x.p.nome)}${x.it.sid?'<em class="pdv-serv-tag">Serviço</em>':''}<small>${fmtBRL(x.unit)} cada</small></span>
           <div class="pdv-qtd"><button type="button" onclick="dvItemQtd(${x.i},-1)" aria-label="Diminuir">−</button><input type="number" value="${x.it.qtd}" readonly aria-label="Quantidade"><button type="button" onclick="dvItemQtd(${x.i},1)" aria-label="Aumentar">+</button></div>
           <b class="mc-tot">${fmtBRL(x.total)}</b>
           <button type="button" class="pdv-ico pdv-x" onclick="dv.itens.splice(${x.i},1);dvRender()" aria-label="Tirar da compra">×</button></li>`).join('')
@@ -1134,9 +1200,11 @@ function dvBuscar(i){
     <div class="av-sug" onmousedown="event.preventDefault();dvEscolher(${i},'${p.id}')"><span>${escapar(p.nome)}<small>${escapar(p.marca||p.categoria||'')}</small></span><b>${fmtBRL(p.preco||null)}</b></div>`).join('')
     || (q.trim() ? '<div class="av-sug vazio"><span>Nenhum produto encontrado.</span></div>' : '');
 }
-function dvEscolher(i, pid){
+function dvEscolher(i, pid, vid){
   const l = dv.linhas[i], p = prod(pid); if(!l || !p) return;
+  if(temVariacoes(p) && vid===undefined){ varEscolher(pid, v=>dvEscolher(i, pid, v), { titulo:`Qual ${varRotulo(p).toLowerCase()} voltou?`, dica:'O produto volta para o estoque desta escolha.' }); return; }   // 2.38.0
   l.pid = pid; l.credito = cent(p.preco||0);
+  if(temVariacoes(p)) l.var = vid||''; else delete l.var;
   dvRender();
   if(!(p.preco>0)) toast(`“${p.nome}” está sem preço: informe o crédito.`);
 }
@@ -1171,15 +1239,19 @@ function dvCompraBuscar(){
     <div class="av-sug${x.livre<1?' esgotado':''}" onmousedown="event.preventDefault();dvCompraIncluir('${x.pid||''}','${x.sid||''}')"><span>${escapar(x.nome)}<small>${escapar(x.sub)}${x.pid ? ' · '+(x.livre<1 ? 'sem estoque' : x.livre+' un.') : ''}</small></span><b>${fmtBRL(x.preco||null)}</b></div>`).join('')
     || (q.trim() ? '<div class="av-sug vazio"><span>Nada encontrado.</span></div>' : '');
 }
-function dvQtdNaCompra(pid){ return dv.itens.reduce((s,it)=>s+(it.pid===pid ? it.qtd : 0),0); }
-function dvCompraIncluir(pid, sid){
+function dvQtdNaCompra(pid, vid){ return dv.itens.reduce((s,it)=>s+(it.pid===pid && (vid===undefined || (it.var||'')===vid) ? it.qtd : 0),0); }
+function dvCompraIncluir(pid, sid, vid){
+  let comVar = false;
   if(pid){
     const p = prod(pid); if(!p) return;
     if(!(p.preco>0)){ toast(`“${p.nome}” está sem preço de venda.`); return; }
     if(estoqueDe(p) - dvQtdNaCompra(pid) < 1){ toast(`Sem estoque de ${p.nome}.`); return; }
+    comVar = temVariacoes(p);
+    if(comVar && vid===undefined){ varEscolher(pid, v=>dvCompraIncluir(pid, '', v), { venda:true, naVenda:v=>dvQtdNaCompra(pid, v) }); return; }   // 2.38.0
+    if(comVar && estoqueVar(p, vid||'') - dvQtdNaCompra(pid, vid||'') < 1){ toast(`Sem estoque de ${nomeVar(p, vid)}.`); return; }
   }
-  const ja = dv.itens.find(x=>pid ? x.pid===pid : x.sid===sid);
-  if(ja) ja.qtd += 1; else dv.itens.push(pid ? { pid, qtd:1 } : { sid, qtd:1 });
+  const ja = dv.itens.find(x=>pid ? x.pid===pid && (!comVar || (x.var||'')===(vid||'')) : x.sid===sid);
+  if(ja) ja.qtd += 1; else dv.itens.push(pid ? { pid, qtd:1, ...(comVar ? { var:vid||'' } : {}) } : { sid, qtd:1 });
   dvRender();
   const b = document.getElementById('dvCompraBusca'); if(b) b.focus();
 }
@@ -1197,6 +1269,7 @@ function dvItemQtd(i, d){
   const q = it.qtd + d;
   if(q<1){ dv.itens.splice(i,1); dvRender(); return; }
   if(it.pid && d>0 && estoqueDe(prod(it.pid)) - dvQtdNaCompra(it.pid) < 1){ toast('Sem mais unidades em estoque.'); return; }
+  if(it.pid && d>0 && it.var!==undefined && estoqueVar(prod(it.pid), it.var||'') - dvQtdNaCompra(it.pid, it.var||'') < 1){ toast('Sem mais unidades em estoque.'); return; }   // 2.38.0
   it.qtd = q; dvRender();
 }
 /* Finalizar troca: usa a janela "Finalizar" do PDV com uma venda montada só para a troca */
@@ -1206,7 +1279,7 @@ function dvFinalizar(){
   const r = dvResumo();
   if(!r.devs.length){ toast('Não há produto devolvido.'); return; }
   trocaModal = { pdvReal:pdv, visorReal:pdvVisor };
-  pdv = { ...pdvVazio(), ativa:true, itens:dv.itens.map(it=>({ ...it })), dev:r.devs.map(l=>({ pid:l.pid, qtd:l.qtd, credito:l.credito, avaria:!!l.avaria })) };
+  pdv = { ...pdvVazio(), ativa:true, itens:dv.itens.map(it=>({ ...it })), dev:r.devs.map(l=>({ pid:l.pid, qtd:l.qtd, credito:l.credito, avaria:!!l.avaria, ...(l.var!==undefined ? { var:l.var } : {}) })) };
   pdvFinalizar();
   if(!aberto('modalFinalizar')){ trocaRestaurar(); return; }
   document.getElementById('finData').value = data;
@@ -1245,6 +1318,7 @@ function pdvAdicionarCombo(cid){
   c.itens.forEach(it=>pdv.itens.push(it.av ? { av:{ ...it.av }, qtd:it.qtd, cb:iid, cbQtd:it.qtd } : it.sid ? { sid:it.sid, qtd:it.qtd, cb:iid, cbQtd:it.qtd } : { pid:it.pid, qtd:it.qtd, cb:iid, cbQtd:it.qtd }));
   pdvVisor = { tipo:'combo', cid, iid };
   pdvGuardar(); renderPdv(); pdvFocar();
+  pdvGarantirVars();   // 2.38.0: item do combo com variações
 }
 /* Desfaz o combo (os itens ficam na venda pelo preço normal) */
 function pdvDesfazerCombo(iid, aviso){
@@ -1520,12 +1594,14 @@ function pdvDefinirQtd(i, q){
   q = parseInt(q);
   if(!q || q<1) q = 1;
   if(!it.sid && !it.av){   // serviço e item avulso não têm estoque
-    const est = estoqueDe(prod(it.pid)) - qtdNaVenda(it.pid, i);
+    const pp = prod(it.pid);
+    let est = estoqueDe(pp) - qtdNaVenda(it.pid, i);
+    if(temVariacoes(pp) && it.var!==undefined) est = Math.min(est, estoqueVar(pp, it.var||'') - qtdNaVenda(it.pid, i, it.var||''));   // 2.38.0
     if(q>est){ q = Math.max(1, est); toast(`Estoque máximo: ${est} un.`); }
   }
   if(it.cb && q < (it.cbQtd||1)) pdvDesfazerCombo(it.cb, true);
   it.qtd = q;
-  pdvVisor = it.av ? { tipo:'avulso', i } : it.sid ? { tipo:'servico', sid:it.sid, modo:'adicionado' } : { tipo:'produto', pid:it.pid, modo:'adicionado' };
+  pdvVisor = it.av ? { tipo:'avulso', i } : it.sid ? { tipo:'servico', sid:it.sid, modo:'adicionado' } : { tipo:'produto', pid:it.pid, modo:'adicionado', ...(it.var!==undefined ? { var:it.var } : {}) };
   pdvGuardar(); renderPdv();
 }
 function pdvQtd(i, delta){ const it = pdv.itens[i]; if(it) pdvDefinirQtd(i, it.qtd + delta); }
@@ -1655,10 +1731,12 @@ let finTroca = null;   // 2.24.0: null | { modo:'pagar'|'troco'|'zero', r }
 function pdvFinalizar(){
   const temDev = pdv.ativa && (pdv.dev||[]).length>0;
   if(!pdv.ativa || (!pdv.itens.length && !temDev)){ toast('Adicione ao menos um produto à venda.'); return; }
+  if(pdvFaltaVar()>=0){ pdvGarantirVars(()=>{ if(pdvFaltaVar()<0) pdvFinalizar(); }); return; }   // 2.38.0
   const r = pdvResumo();
   if(temDev && r.dev.some(x=>!(x.unit>0))){ toast('Há produto devolvido sem valor de crédito.'); return; }
   for(const l of r.linhas){
     if(!l.p.servico && qtdNaVenda(l.p.id)>estoqueDe(l.p)){ toast(`Sem estoque suficiente: ${l.p.nome}`); return; }
+    if(!l.p.servico && l.it.var!==undefined && temVariacoes(l.p) && qtdNaVenda(l.p.id, -1, l.it.var||'')>estoqueVar(l.p, l.it.var||'')){ toast(`Sem estoque suficiente: ${nomeVar(l.p, l.it.var)}`); return; }
   }
   const desc = cent(r.bruto + r.ajuste + r.acrTotal - r.total);
   document.getElementById('finResumo').innerHTML = `
@@ -1802,16 +1880,18 @@ function pdvGravarVenda(r, pg, troca){
   if(!r.linhas.length && !troca){ fechar('modalFinalizar'); return; }
   for(const l of r.linhas){
     if(!l.p.servico && qtdNaVenda(l.p.id)>estoqueDe(l.p)){ toast(`Sem estoque suficiente: ${l.p.nome}`); return; }
+    if(!l.p.servico && l.it.var!==undefined && temVariacoes(l.p) && qtdNaVenda(l.p.id, -1, l.it.var||'')>estoqueVar(l.p, l.it.var||'')){ toast(`Sem estoque suficiente: ${nomeVar(l.p, l.it.var)}`); return; }   // 2.38.0
   }
   const data = val('finData') || hoje(), hora = val('finHora') || horaAgora(), vendaId = uid();
   if(dataFutura(data)) return;
   if(troca){   // devolvidos: voltam ao estoque pelo custo médio (o lucro da venda original é estornado nas Métricas)
     r.dev.forEach(x=>{
       const valorCredito = x.total;
+      const vx = x.d.var ? { var:x.d.var } : {};   // 2.38.0: volta para a variação escolhida
       x.p.movimentacoes.push({ id:uid(), tipo:'entrada', devolucao:true, data, hora, qtd:x.d.qtd, custoUnit:cent(custoMedioDe(x.p)||0),
-        credito:x.unit, valorCredito, vendaId, ...troca.pgDev, ...(troca.trocoForma ? { trocoForma:troca.trocoForma } : {}), ...(x.d.avaria ? { avaria:true } : {}) });
+        credito:x.unit, valorCredito, vendaId, ...troca.pgDev, ...(troca.trocoForma ? { trocoForma:troca.trocoForma } : {}), ...(x.d.avaria ? { avaria:true } : {}), ...vx });
       // 2.25.0: produto com defeito → sai na hora como "Perda / avaria" (o estoque fica igual; o custo vira perda)
-      if(x.d.avaria) x.p.movimentacoes.push({ id:uid(), tipo:'saida', motivo:'Perda / avaria', data, hora, qtd:x.d.qtd, vendaId, avariaTroca:true });
+      if(x.d.avaria) x.p.movimentacoes.push({ id:uid(), tipo:'saida', motivo:'Perda / avaria', data, hora, qtd:x.d.qtd, vendaId, avariaTroca:true, ...vx });
     });
   }
   const comboDaLinha = l=>{ const a = l.it.cb && r.ajustes.find(x=>x.iid===l.it.cb); return a ? { comboId:a.cid, comboTitulo:a.titulo, comboInst:a.iid, ...(a.kit ? { comboKit:true } : {}), ...(a.sobMedida ? { comboSobMedida:true } : {}) } : {}; };
@@ -1836,7 +1916,7 @@ function pdvGravarVenda(r, pg, troca){
       return;
     }
     // venda dividida: cada linha guarda as duas formas com os valores da venda toda (as Métricas repartem na proporção)
-    const mov = { id:uid(), tipo:'saida', data, hora, qtd:l.it.qtd, motivo:'Venda', precoVenda:liquido/l.it.qtd, ...pg, vendaId, ...comboDaLinha(l) };
+    const mov = { id:uid(), tipo:'saida', data, hora, qtd:l.it.qtd, motivo:'Venda', precoVenda:liquido/l.it.qtd, ...pg, vendaId, ...comboDaLinha(l), ...(l.it.var ? { var:l.it.var } : {}) };   // 2.38.0: var
     if(liquido < l.bruto - 0.004){ mov.precoCheio = l.unit; mov.desconto = cent(l.bruto - liquido); }
     else if(liquido > l.bruto + 0.004){ mov.precoCheio = l.unit; mov.acrescimo = cent(liquido - l.bruto); }   // 2.23.0
     if(l.promo){ mov.promocaoId = l.promo.id; mov.promocaoTitulo = l.promo.titulo; mov.descPromo = l.descPromo; }   // para as Métricas
@@ -1848,9 +1928,9 @@ function pdvGravarVenda(r, pg, troca){
     estado.avulsas.push({ id:uid(), data, hora, descricao:`Ajuste do ${a.kit?'kit':'combo'} ${a.titulo}`, tipo:'combo', qtd:1, valor:a.valor, ...pg, vendaId, comboId:a.cid, comboTitulo:a.titulo, comboInst:a.iid, ...(a.kit ? { comboKit:true } : {}), ...(a.sobMedida ? { comboSobMedida:true } : {}) });
   });
   const feita = troca
-    ? { total: r.troco>0 ? -r.troco : r.aPagar, unidades:r.unidades, produtos:r.linhas.length, ...(pg || troca.pgDev), nomes:r.linhas.map(l=>l.p.nome), troca:true,
+    ? { total: r.troco>0 ? -r.troco : r.aPagar, unidades:r.unidades, produtos:r.linhas.length, ...(pg || troca.pgDev), nomes:r.linhas.map(l=>nomeVar(l.p, l.it.var)), troca:true,
         credito:r.credito, troco:r.troco, trocoForma:troca.trocoForma, devolvidos:r.devUnidades, titulo: r.linhas.length ? 'Troca' : 'Devolução' }
-    : { total:r.total, unidades:r.unidades, produtos:r.linhas.length, ...pg, nomes:r.linhas.map(l=>l.p.nome) };
+    : { total:r.total, unidades:r.unidades, produtos:r.linhas.length, ...pg, nomes:r.linhas.map(l=>nomeVar(l.p, l.it.var)) };
   pdv = pdvVazio();
   pdvVisor = { tipo:'concluida', ...feita };
   // a comemoração some sozinha depois de 15 s (se ninguém mexeu no caixa antes)
@@ -1866,7 +1946,7 @@ function pdvGravarVenda(r, pg, troca){
   avisarEstoqueBaixo(antesEst);
   if(pixDaVenda) pixResolver(pixDaVenda.id, 'registrado', vendaId);
   if(troca){
-    const devs = r.dev.map(x=>(x.d.qtd>1 ? x.d.qtd+'× ' : '')+x.p.nome), levou = logItensVenda(r.linhas, r.ajustes);
+    const devs = r.dev.map(x=>(x.d.qtd>1 ? x.d.qtd+'× ' : '')+nomeVar(x.p, x.d.var)), levou = logItensVenda(r.linhas, r.ajustes);
     const resto = ` · crédito ${brl(r.credito)}${r.linhas.length ? ` · compra nova ${brl(r.total)}` : ''}${r.troco>0 ? ` · troco ${brl(r.troco)} (${nomePagamento(troca.trocoForma)})` : r.aPagar>0 ? ` · pago ${brl(r.aPagar)}${trocoSufixo(pg)}` : ''}`;
     registrarLog('venda', r.linhas.length ? 'Troca' : 'Devolução', logLista(['Devolveu: '+devs.join(', ')].concat(levou.length ? ['Levou: '+levou.join(', ')] : []), resto), feita.total, vendaId);
   }
@@ -1876,7 +1956,7 @@ function pdvGravarVenda(r, pg, troca){
 /* 2.32.0: o log da venda leva os itens ("2× Cabo USB-C, Fone A"); o Worker guarda até 300 caracteres */
 function logItensVenda(linhas, ajustes){
   const partes = [], porCombo = {};
-  linhas.forEach(l=>{ const t = (l.it.qtd>1 ? l.it.qtd+'× ' : '') + l.p.nome; if(l.it.cb) (porCombo[l.it.cb] = porCombo[l.it.cb] || []).push(t); else partes.push(t); });
+  linhas.forEach(l=>{ const t = (l.it.qtd>1 ? l.it.qtd+'× ' : '') + nomeVar(l.p, l.it.var); if(l.it.cb) (porCombo[l.it.cb] = porCombo[l.it.cb] || []).push(t); else partes.push(t); });
   (ajustes||[]).forEach(a=>partes.push(`${a.kit?'Kit':'Combo'} ${a.titulo} (${(porCombo[a.iid]||[]).join(' + ')})`));
   return partes;
 }
@@ -2071,6 +2151,12 @@ function pdvFotoHtml(p){
   // Terreno pronto para as fotos: se o produto tiver p.foto (endereço da imagem), ela aparece aqui
   return `<div class="pdv-foto">${p && p.foto ? `<img src="${escapar(p.foto)}" alt="" onerror="this.remove()">` : ''}${PDV_ICONE_CAIXA}</div>`;
 }
+/* 2.38.0: variação da linha da venda ("Personagem: Sasuke"); toque para trocar */
+function pdvVarBotao(l){
+  if(!l.it.pid || !temVariacoes(l.p)) return '';
+  const rot = varRotulo(l.p), falta = l.it.var===undefined, nome = falta ? '' : (varNome(l.p, l.it.var) || 'Não definido');
+  return `<button type="button" class="pdv-var${falta?' falta':''}" onclick="pdvTrocarVar(${l.i})" title="Trocar ${escapar(rot.toLowerCase())}">${falta ? `Escolher ${escapar(rot.toLowerCase())}` : `${escapar(rot)}: <b>${escapar(nome)}</b>`}</button>`;
+}
 function pdvVisorHtml(){
   const v = pdvVisor;
   const cbVisor = v.tipo==='combo' && (v.iid ? comboDaVenda((pdv.combos||[]).find(x=>x.iid===v.iid)) : comboDe(v.cid));
@@ -2118,7 +2204,11 @@ function pdvVisorHtml(){
     </div>`;
   }
   if(v.tipo==='produto' && prod(v.pid)){
-    const p = prod(v.pid), est = estoqueDe(p), it = pdv.itens.find(x=>x.pid===p.id);
+    const p = prod(v.pid), est = estoqueDe(p), it = pdv.itens.find(x=>x.pid===p.id && (v.var===undefined || (x.var||'')===v.var));
+    const comVar = temVariacoes(p), vEsc = comVar && v.var!==undefined;   // 2.38.0
+    const nomeV = vEsc ? `${p.nome} · ${varNome(p, v.var) || 'Não definido'}` : p.nome;
+    const estTxt = vEsc ? (()=>{ const e = estoqueVar(p, v.var); return `<span class="${e<=0?'zero':''}">${e<=0 ? 'Sem estoque' : e+' un.'} ${v.var ? 'deste '+escapar(varRotulo(p).toLowerCase()) : 'não definidas'}</span> · ${est} no total`; })()
+      : `<span class="${est<=0?'zero':''}">${est<=0 ? 'Sem estoque' : est+' un. em estoque'}</span>${comVar ? ` · ${varsAtivas(p).length} ${escapar(plural(varRotulo(p)).toLowerCase())}` : ''}`;
     const consulta = v.modo==='consulta';
     const pr = promoDoProduto(p);
     const precoHtml = !(p.preco>0) ? '<div class="pdv-preco">Sem preço</div>'
@@ -2130,8 +2220,8 @@ function pdvVisorHtml(){
           ${pdvFotoHtml(p)}
           <div class="pdv-info">
             ${p.marca?`<div class="pdv-marca">${escapar(p.marca)}</div>`:''}
-            <div class="pdv-nome">${escapar(p.nome)}</div>
-            <div class="pdv-sub"><span class="${est<=0?'zero':''}">${est<=0 ? 'Sem estoque' : est+' un. em estoque'}</span> · ${escapar(p.categoria)}${p.codigoBarras?` · ${escapar(p.codigoBarras)}`:''}</div>
+            <div class="pdv-nome">${escapar(nomeV)}</div>
+            <div class="pdv-sub">${estTxt} · ${escapar(p.categoria)}${p.codigoBarras?` · ${escapar(p.codigoBarras)}`:''}</div>
             ${consulta ? `<button class="btn btn-escuro btn-mini pdv-visor-btn" onclick="pdvAdicionar('${p.id}')">Adicionar à venda</button>` : ''}
           </div>
           <div class="pdv-precos">${precoHtml}</div>
@@ -2144,9 +2234,9 @@ function pdvVisorHtml(){
         ${pdvFotoHtml(p)}
         <div class="pdv-info">
           ${p.marca?`<div class="pdv-marca">${escapar(p.marca)}</div>`:''}
-          <div class="pdv-nome">${escapar(p.nome)}</div>
+          <div class="pdv-nome">${escapar(nomeV)}</div>
           <div class="pdv-precos-grande">${precoHtml}</div>
-          <div class="pdv-sub"><span class="${est<=0?'zero':''}">${est<=0 ? 'Sem estoque' : est+' un. em estoque'}</span> · ${escapar(p.categoria)}${p.codigoBarras?` · ${escapar(p.codigoBarras)}`:''}</div>
+          <div class="pdv-sub">${estTxt} · ${escapar(p.categoria)}${p.codigoBarras?` · ${escapar(p.codigoBarras)}`:''}</div>
           ${consulta && pdv.ativa ? `<button class="btn btn-escuro pdv-visor-btn" onclick="pdvAdicionar('${p.id}')">Adicionar à venda</button>` : ''}
         </div>
       </div>
@@ -2289,8 +2379,8 @@ function renderPdv(){
   };
   const devHtml = !r.dev.length ? '' : `<div class="pdv-item pdv-dev-cab"><div class="pdv-item-nome"><span>Devolução</span><em class="pdv-dev-tag">Crédito</em></div><div></div><div class="pdv-col-unit"></div><div class="pdv-item-total">−${fmtBRL(r.credito)}</div><span></span><span></span></div>`
     + [...r.dev].reverse().map(x=>`
-    <div class="pdv-item pdv-item-dev${pdvVisor.tipo==='devolvido' && pdvVisor.pid===x.p.id ? ' atual' : ''}" title="${escapar(x.p.nome)}">
-      <div class="pdv-item-nome"><span>${escapar(x.p.nome)}</span><em class="pdv-dev-tag">Devolução</em></div>
+    <div class="pdv-item pdv-item-dev${pdvVisor.tipo==='devolvido' && pdvVisor.pid===x.p.id ? ' atual' : ''}" title="${escapar(nomeVar(x.p, x.d.var))}">
+      <div class="pdv-item-nome"><span>${escapar(nomeVar(x.p, x.d.var))}</span><em class="pdv-dev-tag">Devolução</em></div>
       <div class="pdv-qtd">
         <button type="button" onclick="pdvDevQtd(${x.i},-1)" aria-label="Diminuir">−</button>
         <input type="number" min="1" value="${x.d.qtd}" onchange="pdvDevDefinirQtd(${x.i},this.value)" onkeydown="if(event.key==='Enter')this.blur()" aria-label="Quantidade">
@@ -2304,7 +2394,7 @@ function renderPdv(){
   const vendaHtml = r.linhas.length && r.dev.length ? `<div class="pdv-item pdv-dev-cab pdv-nova-cab"><div class="pdv-item-nome"><span>Compra nova</span></div><div></div><div class="pdv-col-unit"></div><div class="pdv-item-total">${fmtBRL(r.total)}</div><span></span><span></span></div>` : '';
   document.getElementById('pdvLista').innerHTML = (emDev ? devHtml : '') + (r.linhas.length ? vendaHtml + pdvSequencia(r).map(l=>cabCombo(l) + `
     <div class="pdv-item${l.it.cb?' pdv-item-combo':''}${(pdvVisor.tipo==='produto' && pdvVisor.pid===l.p.id && pdvVisor.modo==='adicionado') || (pdvVisor.tipo==='servico' && l.p.sid===pdvVisor.sid) ? ' atual':''}" title="${escapar(l.p.nome)}${l.p.marca?' · '+escapar(l.p.marca):''}${l.p.av && l.p.avTipo==='produto' ? ' · Produto avulso'+(l.p.avCat?' · '+escapar(l.p.avCat):'') : ''}">
-      <div class="pdv-item-nome"><span>${escapar(l.p.nome)}</span>${l.p.av?'<em class="pdv-serv-tag">Avulso</em>':l.p.servico?'<em class="pdv-serv-tag">Serviço</em>':''}${l.promo?`<em class="pdv-promo-tag" title="Promoção: ${escapar(l.promo.titulo)}">${escapar(rotuloPromoCurto(l.promo))}</em>`:''}</div>
+      <div class="pdv-item-nome${temVariacoes(l.p)?' com-var':''}"><span>${escapar(l.p.nome)}</span>${l.p.av?'<em class="pdv-serv-tag">Avulso</em>':l.p.servico?'<em class="pdv-serv-tag">Serviço</em>':''}${l.promo?`<em class="pdv-promo-tag" title="Promoção: ${escapar(l.promo.titulo)}">${escapar(rotuloPromoCurto(l.promo))}</em>`:''}${pdvVarBotao(l)}</div>
       <div class="pdv-qtd">
         <button type="button" onclick="pdvQtd(${l.i},-1)" aria-label="Diminuir">−</button>
         <input type="number" min="1" value="${l.it.qtd}" onchange="pdvDefinirQtd(${l.i},this.value)" onkeydown="if(event.key==='Enter')this.blur()" aria-label="Quantidade">
@@ -2469,6 +2559,7 @@ function blocoSaida(p){
     <h4>Registrar saída (baixa)</h4>
     <div class="mini-campo"><label>Data</label><input type="date" id="sData" value="${hoje()}"></div>
     <div class="mini-campo"><label>Quantidade</label><input type="number" id="sQtd" min="1" placeholder="0"></div>
+    ${temVariacoes(p) ? `<div class="mini-campo"><label>${escapar(varRotulo(p))}</label>${varSelectHtml(p, 'sVar', null, true)}</div>` : ''}
     <div class="mini-campo"><label>Motivo</label>
       <select id="sMotivo" onchange="ajustarCamposSaida()">
         <option>Venda</option>
@@ -2497,6 +2588,13 @@ function blocoSaida(p){
   </div>`;
 }
 
+/* 2.38.0: lista de variações num <select> (com o estoque de cada uma); atual: id ou '' (Não definido); null = escolher */
+function varSelectHtml(p, id, atual, comEstoque){
+  const vars = varsVisiveis(p).slice(); if(atual && !vars.some(v=>v.id===atual) && varDe(p, atual)) vars.push(varDe(p, atual));
+  const est = vid=>comEstoque ? ` (${estoqueVar(p, vid)} un.)` : '';
+  return `<select id="${id}">${atual===null ? `<option value="__" selected disabled>Escolha…</option>` : ''}${vars.map(v=>`<option value="${v.id}"${v.id===atual?' selected':''}>${escapar(v.nome)}${est(v.id)}</option>`).join('')}
+    <option value=""${atual===''?' selected':''}>Não definido${est('')}</option></select>`;
+}
 /* 2.32.0: "Registrar entrada (compra)" (ações rápidas, sino e Painel do Produto) abre a Nova compra em lote
    com o produto já no item 1 — dá para continuar acrescentando itens, como uma compra em lote normal. */
 function abrirRegistroEntrada(id){ abrirCompra(id); }
@@ -2561,6 +2659,7 @@ function abrirEditarCompra(loteId){
     const idx = compraSeq-1, el = document.querySelector(`#compraLinhas .linha-compra[data-idx="${idx}"]`);
     el.dataset.mid = m.id; el.dataset.pidOrig = p.id;
     selecionarLinhaProduto(idx, p.id);
+    compraVarTela(idx, p, m.var && varDe(p, m.var) ? m.var : '');   // 2.38.0
     document.getElementById('lc_qtd_'+idx).value = m.qtd;
     const c = document.getElementById('lc_custo_'+idx); c.value = m.custoUnit ?? ''; delete c.dataset.sugerido;
   });
@@ -2616,6 +2715,7 @@ function linhaCompraHTML(idx){
    </div>
    <input type="hidden" id="lc_prod_${idx}" value="">
    <div id="lc_selecionado_${idx}" class="lc-selecionado" style="display:none"></div>
+   <div id="lc_var_${idx}" class="lc-var" hidden></div>
    <button type="button" class="lc-remover" title="Remover item" aria-label="Remover item" onclick="removerLinhaCompra(this)">×</button>
    <div id="lc_novo_${idx}" class="lc-novo" style="display:none">
      <div class="lc-novo-tit">Novo produto</div>
@@ -2688,6 +2788,7 @@ function filtrarLinhaBusca(idx){
   document.getElementById('lc_prod_'+idx).value = '';
   document.getElementById('lc_selecionado_'+idx).style.display = 'none';
   document.getElementById('lc_novo_'+idx).style.display = 'none';
+  compraVarTela(idx, null);   // 2.38.0
   if(!q && document.activeElement!==document.getElementById('lc_busca_'+idx)){ res.style.display='none'; return; }
   const match = buscar(estado.produtos.filter(p=>!p.arquivado), q, camposProduto).slice(0,8);
   const items = (q ? match : []).map(p=>`<div class="lc-res-item" data-pid="${p.id}" onmousedown="selecionarLinhaProduto(${idx},'${p.id}')">
@@ -2714,6 +2815,7 @@ function selecionarLinhaProduto(idx, id){
     if(nomeEl && q) nomeEl.value = q;
     novoDiv.style.display = 'block';
     selDiv.style.display = 'none';
+    compraVarTela(idx, null);
   } else {
     const p = prod(id);
     document.getElementById('lc_busca_'+idx).value = p.nome + (p.marca?' — '+p.marca:'');
@@ -2723,7 +2825,34 @@ function selecionarLinhaProduto(idx, id){
     novoDiv.style.display = 'none';
     selDiv.innerHTML = p.codigo ? `Modelo: ${escapar(p.codigo)}` : '';
     selDiv.style.display = p.codigo ? 'block' : 'none';
+    compraVarTela(idx, p);
   }
+}
+/* 2.38.0: produto com variações na compra: a variação de cada linha (mesmo produto em várias linhas, uma por variação) */
+function compraVarTela(idx, p, atual){
+  const box = document.getElementById('lc_var_'+idx); if(!box) return;
+  if(!p || !temVariacoes(p)){ box.hidden = true; box.innerHTML = ''; return; }
+  const rot = varRotulo(p), ant = document.getElementById('lc_varsel_'+idx);
+  const sel = atual!==undefined ? atual : ant ? ant.value : '';
+  const vars = varsVisiveis(p).slice(); if(sel && !vars.some(v=>v.id===sel) && varDe(p, sel)) vars.push(varDe(p, sel));
+  box.innerHTML = `<div class="campo"><label for="lc_varsel_${idx}">${escapar(rot)}</label>
+      <select id="lc_varsel_${idx}"><option value="">Não definido (distribuir depois)</option>${vars.map(v=>`<option value="${v.id}"${v.id===sel?' selected':''}>${escapar(v.nome)}</option>`).join('')}</select></div>
+    <button type="button" class="btn btn-claro btn-mini" onclick="compraOutraVar(${idx})">+ Outro ${escapar(rot.toLowerCase())}</button>`;
+  box.hidden = false;
+}
+function compraOutraVar(idx){
+  const pid = val('lc_prod_'+idx), p = prod(pid); if(!p) return;
+  const atual = document.querySelector(`#compraLinhas .linha-compra[data-idx="${idx}"]`);
+  adicionarLinhaCompra();
+  const n = compraSeq-1, el = document.querySelector(`#compraLinhas .linha-compra[data-idx="${n}"]`);
+  if(atual) atual.after(el);
+  selecionarLinhaProduto(n, pid);
+  const c = document.getElementById('lc_custo_'+n); c.value = val('lc_custo_'+idx); delete c.dataset.sugerido;
+  const usadas = new Set([...document.querySelectorAll('#compraLinhas .linha-compra')].filter(l=>val('lc_prod_'+l.dataset.idx)===pid).map(l=>val('lc_varsel_'+l.dataset.idx)));
+  const prox = varsAtivas(p).find(v=>!usadas.has(v.id));
+  compraVarTela(n, p, prox ? prox.id : '');
+  setTimeout(()=>{ const s2 = document.getElementById('lc_varsel_'+n); if(s2) s2.focus(); }, 30);
+  compraResumo();
 }
 /* Erro numa linha da compra: diz o número do item, marca o campo em vermelho e põe o foco nele (2.27.0) */
 function compraErro(campo, msg){
@@ -2763,7 +2892,8 @@ function registrarCompraLote(){
                    categoria:val('lc_cat_'+idx), minimo:Math.max(0,parseInt(val('lc_minimo_'+idx))||0),
                    preco:parseFloat(val('lc_preco_'+idx))||0, qtd, custo });
     } else {
-      itens.push({ ...ref, novo:false, id:sel, qtd, custo });
+      const pv = prod(sel), vSel = document.getElementById('lc_varsel_'+idx);
+      itens.push({ ...ref, novo:false, id:sel, qtd, custo, ...(pv && temVariacoes(pv) && vSel && vSel.value ? { var:vSel.value } : {}) });   // 2.38.0
     }
   }
   if(itens.length===0){ toast('Adicione ao menos um item.'); return; }
@@ -2773,7 +2903,7 @@ function registrarCompraLote(){
   itens.forEach(it=>{
     const p = it.novo ? produtoDaCompra(it) : prod(it.id);
     const forn = fornCompra;
-    p.movimentacoes.push({ id:uid(), tipo:'entrada', data, ...(data===hoje() ? { hora:horaAgora() } : {}), qtd:it.qtd, custoUnit:it.custo, loteId, ...(forn?{fornecedor:forn}:{}) });
+    p.movimentacoes.push({ id:uid(), tipo:'entrada', data, ...(data===hoje() ? { hora:horaAgora() } : {}), qtd:it.qtd, custoUnit:it.custo, loteId, ...(forn?{fornecedor:forn}:{}), ...(it.var ? { var:it.var } : {}) });
   });
   salvar(); fechar('modalCompra'); render();
   if(aberto('modalMov')) renderMov();   // 2.32.0: aberta pelo Painel do Produto: a lista de movimentações já mostra a compra
@@ -2808,9 +2938,9 @@ function salvarEdicaoCompra(data, forn, itens){
     itens.forEach(it=>{
       const o = it.mid && porMid.get(it.mid);
       const p = it.novo ? produtoDaCompra(it) : prod(it.id);
-      if(o && o.p.id===p.id){ o.m.qtd = it.qtd; o.m.custoUnit = it.custo; base(o.m); return; }
+      if(o && o.p.id===p.id){ o.m.qtd = it.qtd; o.m.custoUnit = it.custo; base(o.m); if(temVariacoes(p) || o.m.var) varAtribuir(o.m, it.var); return; }
       if(o) o.p.movimentacoes = o.p.movimentacoes.filter(x=>x.id!==o.m.id);   // trocou o produto da linha
-      const m = { id:uid(), tipo:'entrada', data, ...(hora ? { hora } : {}), qtd:it.qtd, custoUnit:it.custo, loteId:ce.loteId };
+      const m = { id:uid(), tipo:'entrada', data, ...(hora ? { hora } : {}), qtd:it.qtd, custoUnit:it.custo, loteId:ce.loteId, ...(it.var ? { var:it.var } : {}) };
       base(m); p.movimentacoes.push(m);
     });
     const tot = cent(itens.reduce((t,x)=>t+x.qtd*x.custo, 0));
@@ -2914,7 +3044,7 @@ function renderMov(){
 
   const abaAtiva = document.querySelector('#corpoMov .pp-aba.ativa');
   if(abaAtiva) abaAtiva.scrollIntoView({block:'nearest', inline:'nearest'});   // no celular, mantém a aba ativa visível
-  if(ppAba==='dados') document.getElementById('dpCategoria').value = p.categoria;
+  if(ppAba==='dados'){ document.getElementById('dpCategoria').value = p.categoria; varEditando = null; varSecRender('dp'); }
   if(ppAba==='movimentacoes'){
     document.querySelectorAll('#corpoMov .hx-linha[data-mid]').forEach(el=>{
       // 2.37.0: clique simples em tudo (o toque e segure ficou só nas Ações rápidas do Estoque); venda e compra: ver antes de editar
@@ -2964,6 +3094,7 @@ function ppEstoque(p){
       ${cardLucro}
     </div>
     ${ar>0?`<div class="acoes-painel so-gerente"><button class="btn btn-amarelo btn-mini" onclick="abrirReceber('${p.id}')">Receber (${ar} un.)</button></div>`:''}
+    ${ppEstoqueVariacoes(p)}
     <div class="sub" style="margin-top:4px">Composição do estoque atual</div>
     <div class="resumo pp-custos">
       <div class="caixa"><span>Custo médio</span><b>${fmtBRL(cm)}</b></div>
@@ -2972,6 +3103,15 @@ function ppEstoque(p){
     ${compHtml}`;
 }
 
+/* 2.38.0: estoque de cada variação (o total continua no card "Estoque atual") */
+function ppEstoqueVariacoes(p){
+  if(!temVariacoes(p)) return '';
+  const nd = estoqueVar(p, '');
+  return `<div class="sub" style="margin-top:4px">${escapar(plural(varRotulo(p)))}</div>
+    <ul class="var-lista var-estoque">${varsVisiveis(p).map(v=>{ const e = estoqueVar(p, v.id); return `<li class="${e<=0?'zero':''}"><b>${escapar(v.nome)}</b><span>${e<=0 && e===0 ? 'Sem estoque' : e+' un.'}</span></li>`; }).join('')}
+      ${nd ? `<li class="nd"><b>Não definido</b><span>${nd} un.</span></li>` : ''}</ul>
+    ${estoqueDe(p)>0 ? `<div class="acoes-painel"><button class="btn ${nd>0?'btn-escuro':'btn-claro'} btn-mini" onclick="distAbrir('${p.id}')">${nd>0 ? 'Distribuir “Não definido”' : 'Corrigir as quantidades'}</button></div>` : ''}`;
+}
 /* ----- Aba 2: Registrar ----- */
 
 /* ----- Aba 3: Movimentações (mesmo layout do histórico geral) ----- */
@@ -2992,7 +3132,7 @@ function ppMovimentacoes(p){
         const extra = m.tipo==='entrada' ? fornecedorDaEntrada(p, m) : '';
         const compra = !m.vendaId && ehCompra(m) && m.loteId;
         return `<div class="hx-linha pp-linha" data-pid="${p.id}" data-mid="${m.id}"${m.vendaId?` data-venda="${m.vendaId}"`:''}${compra?` data-lote="${escapar(m.loteId)}"`:''} title="${m.vendaId ? 'Toque para ver a venda' : compra ? 'Toque para ver a compra' : 'Toque para editar'}">
-          <div class="hx-mov">${tagMov(m)}${extra?`<small class="pp-forn">${escapar(extra)}</small>`:''}</div>
+          <div class="hx-mov">${tagMov(m)}${varNome(p, m.var)?`<small class="pp-var">${escapar(varNome(p, m.var))}</small>`:''}${extra?`<small class="pp-forn">${escapar(extra)}</small>`:''}</div>
           <div class="num">${m.qtd} un.</div>
           <div class="num hx-valor ${v?c:''}">${valorHtml(v, m.qtd)}</div>
         </div>`; }).join('')}
@@ -3011,7 +3151,8 @@ function ppDados(p){
       <div class="campo"><label>Marca</label><input type="text" id="dpMarca" value="${escapar(p.marca||'')}"></div>
       <div class="campo"><label>Modelo (opcional)</label><input type="text" id="dpCodigo" value="${escapar(p.codigo||'')}" placeholder="Código do modelo"></div>
     </div>
-    <div class="campo"><label>Categoria</label><select id="dpCategoria">${cats}</select></div>
+    <div class="campo"><label>Categoria</label><select id="dpCategoria" onchange="varSecRender('dp')">${cats}</select></div>
+    <div class="var-sec" id="dpVarSec"></div>
     <div class="linha-campos">
       <div class="campo"><label>Preço de venda (R$)</label><input type="number" id="dpPreco" min="0" step="0.01" value="${p.preco||''}" placeholder="0,00">
 </div>
@@ -3050,6 +3191,7 @@ function salvarDadosPainel(){
     preco: isNaN(precoVal) ? 0 : precoVal,
     minimo: parseInt(val('dpMinimo'))||0
   };
+  if(varBloqueiaCategoria(p, dados.categoria)) return;   // 2.38.0
   const foto = val('dpFoto').trim();
   if(foto && !/^https?:\/\//i.test(foto)){ toast('O link da foto precisa começar com http:// ou https://'); return; }
   { const uso = dados.codigoBarras && codigoEmUso(dados.codigoBarras, { pid:p.id }); if(uso){ toast(`Este código de barras já é de ${uso}.`); return; } }
@@ -3105,8 +3247,14 @@ function registrarSaida(){
   const motivo = document.getElementById('sMotivo').value;
   if(!qtd||qtd<1){ toast('Informe a quantidade.'); return; }
   if(qtd>estoqueDe(p)){ toast('Não há estoque suficiente para essa baixa.'); return; }
+  let vid;   // 2.38.0
+  if(temVariacoes(p)){
+    vid = val('sVar');
+    if(vid==='__' || vid==null){ toast(`Escolha o ${varRotulo(p).toLowerCase()}.`); return; }
+    if(qtd>estoqueVar(p, vid)){ toast(`Não há estoque suficiente de ${nomeVar(p, vid) || p.nome+' · Não definido'}.`); return; }
+  }
 
-  const mov = { id:uid(), tipo:'saida', data, ...(data===hoje() ? { hora:horaAgora() } : {}), qtd, motivo, ...(motivo==='Venda' ? { vendaId:uid() } : {}) };   // 2.27.0: venda de 1 item
+  const mov = { id:uid(), tipo:'saida', data, ...(data===hoje() ? { hora:horaAgora() } : {}), qtd, motivo, ...(motivo==='Venda' ? { vendaId:uid() } : {}), ...(vid ? { var:vid } : {}) };   // 2.27.0: venda de 1 item
 
   if(motivo==='Venda'){
     const base = p.preco||0;
@@ -3136,12 +3284,12 @@ function registrarSaida(){
 function efetivarSaida(p, mov){
   const antesEst = estoquesAntes([p.id]);
   p.movimentacoes.push(mov);
-  if(mov.motivo==='Venda') registrarLog('venda', 'Venda (Registrar saída)', `${mov.qtd>1 ? mov.qtd+'× ' : ''}${p.nome}${mov.pagamento?' · '+textoPagamentos(mov):''}`, mov.qtd*(mov.precoVenda||0), mov.vendaId);
-  else registrarLog('estoque', 'Saída: ' + rotuloMov(mov), `${p.nome} · ${mov.qtd} un.`);
+  if(mov.motivo==='Venda') registrarLog('venda', 'Venda (Registrar saída)', `${mov.qtd>1 ? mov.qtd+'× ' : ''}${nomeVar(p, mov.var)}${mov.pagamento?' · '+textoPagamentos(mov):''}`, mov.qtd*(mov.precoVenda||0), mov.vendaId);
+  else registrarLog('estoque', 'Saída: ' + rotuloMov(mov), `${nomeVar(p, mov.var)} · ${mov.qtd} un.`);
   salvar(); aposMovimento();
   if(mov.motivo==='Incorporado à loja'){ const d = (estado.despesas||[]).find(x=>x.id==='inc-'+mov.id); toast(`Incorporado à loja. Despesa de ${brl(d ? d.valor : 0)} lançada em Finanças.`); }
   else toast('Baixa registrada.');
-  if(mov.motivo==='Venda') notificarVenda({ total:mov.qtd*(mov.precoVenda||0), unidades:mov.qtd, produtos:1, pagamento:mov.pagamento, nomes:[p.nome], data:mov.data, vendaId:mov.vendaId });
+  if(mov.motivo==='Venda') notificarVenda({ total:mov.qtd*(mov.precoVenda||0), unidades:mov.qtd, produtos:1, pagamento:mov.pagamento, nomes:[nomeVar(p, mov.var)], data:mov.data, vendaId:mov.vendaId });
   avisarEstoqueBaixo(antesEst);
 }
 
@@ -3664,7 +3812,7 @@ function hxLinhasBase(){
   estado.produtos.forEach(p=>{
     p.movimentacoes.forEach(m=>{
       const v = valorMov(m);
-      linhas.push({ pid:p.id, mid:m.id, m, nome:p.nome, marca:p.marca, categoria:p.categoria,
+      linhas.push({ pid:p.id, mid:m.id, m, nome:nomeVar(p, m.var), marca:p.marca, categoria:p.categoria,   // 2.38.0: "Produto · Variação"
                     data:m.data, qtd:m.qtd, v, tipoF:tipoFiltroMov(m), tiposF:tiposFiltroMov(m) });
     });
   });
@@ -4346,6 +4494,7 @@ function abrirEdicaoMov(pid, mid){
       <div class="campo"><label>Data</label><input type="date" id="emData" value="${m.data}"></div>
       <div class="campo"><label>Quantidade</label><input type="number" id="emQtd" min="1" value="${m.qtd}"></div>
     </div>
+    ${temVariacoes(p) || varDe(p, m.var) ? `<div class="campo"><label>${escapar(varRotulo(p))}</label>${varSelectHtml(p, 'emVar', varChave(p, m), false)}</div>` : ''}
     ${ent ? `
     <div class="campo"><label>Custo por unidade (R$)</label><input type="number" id="emValor" min="0" step="0.01" value="${m.custoUnit}"></div>
     ${m.devolucao ? `<p class="dica" style="margin:-6px 0 12px">Devolução feita no PDV (crédito de ${fmtBRL(m.valorCredito||0)}). O custo é o custo médio do produto no dia; ele volta para o estoque com esse custo.</p>`
@@ -4466,6 +4615,13 @@ function salvarEdicaoMov(){
   if(estoqueDe(p) - deltaAntes + deltaDepois < 0){
     toast('Essa alteração deixaria o estoque negativo.'); return;
   }
+  // 2.38.0: variação (o estoque de cada uma também não pode ficar negativo)
+  const emVar = document.getElementById('emVar'), vAntes = varChave(p, m), vNova = emVar ? emVar.value : vAntes;
+  if(emVar){
+    const depoisV = vid=>estoqueVar(p, vid) - (vid===vAntes ? deltaAntes : 0) + (vid===vNova ? deltaDepois : 0);
+    const neg = [vAntes, vNova].find(vid=>depoisV(vid)<0 && depoisV(vid)<estoqueVar(p, vid));
+    if(neg!==undefined){ toast(`Essa alteração deixaria o estoque de ${varNome(p, neg) || 'Não definido'} negativo.`); return; }
+  }
   // sobrescreve no lugar (mantém o id da movimentação)
   const antesEst = estoquesAntes([p.id]);
   const antesTxt = `${m.qtd} un.${m.tipo==='entrada' ? ' a '+brl(m.custoUnit) : m.precoVenda ? ' a '+brl(m.precoVenda) : ''}`;
@@ -4480,9 +4636,10 @@ function salvarEdicaoMov(){
     if(m.recebido && !m.dataRecebimento) m.dataRecebimento = hoje();
     if(m.recebido===false) delete m.recebido;
   }
+  if(emVar && vNova!==vAntes) varAtribuir(m, vNova);
   const obsAntes = m.obs||'', obsNova = val('emObs').trim();
   if(obsNova!==obsAntes) aplicarObs(m, obsNova);
-  registrarLog('edicao', 'Movimentação editada', `${p.nome} · ${rotuloMov(m)} de ${fmtData(m.data)} · ${antesTxt} → ${m.qtd} un.${m.tipo==='entrada' ? ' a '+brl(m.custoUnit) : m.precoVenda ? ' a '+brl(m.precoVenda) : ''}${obsNova!==obsAntes ? ' · observação '+(obsNova ? 'alterada' : 'apagada') : ''}`, null, m.vendaId);
+  registrarLog('edicao', 'Movimentação editada', `${nomeVar(p, m.var)}${emVar && vNova!==vAntes ? ` (${varRotulo(p).toLowerCase()}: ${varNome(p, vAntes) || 'Não definido'} → ${varNome(p, vNova) || 'Não definido'})` : ''} · ${rotuloMov(m)} de ${fmtData(m.data)} · ${antesTxt} → ${m.qtd} un.${m.tipo==='entrada' ? ' a '+brl(m.custoUnit) : m.precoVenda ? ' a '+brl(m.precoVenda) : ''}${obsNova!==obsAntes ? ' · observação '+(obsNova ? 'alterada' : 'apagada') : ''}`, null, m.vendaId);
   salvar(); fechar('modalEditMov');
   render(); renderHistorico(); if(aberto('modalMov')) renderMov();
   toast('Movimentação atualizada.');
@@ -4547,14 +4704,23 @@ function renderCategorias(){
   if(!estado.categorias.length){ ativa.innerHTML = '<li class="cat-vazia">Nenhuma categoria cadastrada.</li>'; return; }
   ativa.innerHTML = estado.categorias.map((c,i)=>{
     const n = estado.produtos.filter(p=>p.categoria===c).length;
+    const vNome = catVariacao(c);
     if(catEditando===i){
-      return `<li>
+      // 2.38.0: variações por categoria (chave + nome da variação)
+      return `<li class="cat-editando">
         <input type="text" id="catInput" value="${escapar(c)}" style="flex:1;padding:7px 9px;border:1px solid var(--borda);border-radius:8px;font-size:14px" oninput="this.value=sanitizarCategoria(this.value)" onkeydown="if(event.key==='Enter')salvarEdicaoCategoria(${i});if(event.key==='Escape'){catEditando=null;renderCategorias()}">
-        <button class="btn btn-amarelo btn-mini" onclick="salvarEdicaoCategoria(${i})">Salvar</button>
-        <button class="btn btn-claro btn-mini" onclick="catEditando=null;renderCategorias()">Cancelar</button>
+        <div class="cat-var">
+          <div class="cat-var-linha"><span>Usar variações</span>
+            <label class="sbx-chave"><input type="checkbox" id="catVarLiga" ${vNome?'checked':''} onchange="catVarAlternar(this)"><i></i><span id="catVarRot">${vNome?'Ligado':'Desligado'}</span></label></div>
+          <div class="cat-var-nome" id="catVarCampo" ${vNome?'':'hidden'}><label for="catVarNome">Nome da variação</label>
+            <input type="text" id="catVarNome" maxlength="24" value="${escapar(vNome||'')}" placeholder="Ex: Personagem, Cor, Tamanho" onkeydown="if(event.key==='Enter')salvarEdicaoCategoria(${i})"></div>
+          <p class="dica">Os produtos desta categoria podem ter ${vNome ? escapar(plural(vNome).toLowerCase()) : 'variações'} com estoque próprio. O PDV pergunta qual saiu.</p>
+        </div>
+        <div class="cat-var-acoes"><button class="btn btn-amarelo btn-mini" onclick="salvarEdicaoCategoria(${i})">Salvar</button>
+        <button class="btn btn-claro btn-mini" onclick="catEditando=null;renderCategorias()">Cancelar</button></div>
       </li>`;
     }
-    return `<li data-i="${i}"><span class="cat-alca" onpointerdown="catArrastar(event)" title="Arraste para mudar a ordem" aria-label="Arrastar">⠿</span><span class="cat-nome">${escapar(c)}<small>${n ? n+(n===1?' produto':' produtos') : 'sem produtos'}</small></span>
+    return `<li data-i="${i}"><span class="cat-alca" onpointerdown="catArrastar(event)" title="Arraste para mudar a ordem" aria-label="Arrastar">⠿</span><span class="cat-nome">${escapar(c)}<small>${n ? n+(n===1?' produto':' produtos') : 'sem produtos'}${vNome ? ' · usa '+escapar(plural(vNome).toLowerCase()) : ''}</small></span>
       <button class="btn btn-claro btn-mini" onclick="catEditando=${i};renderCategorias()">Editar</button>
       <button class="btn btn-claro btn-mini" onclick="removerCategoriaIdx(${i})" ${n?'disabled title="Em uso por produtos: mova os produtos para outra categoria antes de remover" style="opacity:.4"':''}>Remover</button></li>`;
   }).join('');
@@ -4573,11 +4739,40 @@ function adicionarCategoria(){
   registrarLog('ajuste', 'Categoria criada', v);
   salvar(); renderCategorias(); render(); toast('Categoria adicionada.');
 }
+/* 2.38.0: liga/desliga as variações na edição da categoria (só grava no Salvar) */
+function catVarAlternar(cb){
+  const c = estado.categorias[catEditando];
+  if(!cb.checked && c){
+    const ps = produtosComVariacoes(c);
+    if(ps.length){
+      cb.checked = true;
+      toast(`Não dá para desligar: ${ps.length===1 ? 'o produto' : ps.length+' produtos, como'} “${ps[0].nome}” ${ps.length===1?'tem':'têm'} ${(catVariacao(c)||'variação').toLowerCase()}s. Tire as variações desses produtos antes.`);
+      return;
+    }
+  }
+  document.getElementById('catVarRot').textContent = cb.checked ? 'Ligado' : 'Desligado';
+  document.getElementById('catVarCampo').hidden = !cb.checked;
+  if(cb.checked) setTimeout(()=>{ const el = document.getElementById('catVarNome'); if(el) el.focus(); }, 30);
+}
 function salvarEdicaoCategoria(i){
   const antigo = estado.categorias[i];
   const novo = sanitizarCategoria(document.getElementById('catInput').value).trim();
   if(!novo){ toast('Informe um nome válido.'); return; }
-  if(novo===antigo){ catEditando=null; renderCategorias(); return; }
+  // variações (2.38.0)
+  const liga = document.getElementById('catVarLiga'), vAntes = catVariacao(antigo);
+  const vNovo = liga && liga.checked ? (document.getElementById('catVarNome').value||'').replace(/\s{2,}/g,' ').trim().slice(0,24) : '';
+  if(liga && liga.checked && !vNovo){ toast('Dê um nome à variação (ex: Personagem).'); document.getElementById('catVarNome').focus(); return; }
+  if(!vNovo && vAntes && produtosComVariacoes(antigo).length){ toast('Há produtos com variações nesta categoria: tire as variações antes de desligar.'); return; }
+  const gravarVar = nomeCat=>{
+    const cfg = { ...varConfig() }; delete cfg[antigo];
+    if(vNovo) cfg[nomeCat] = vNovo;
+    estado.config = estado.config || {}; estado.config.variacoes = cfg;
+    if(vNovo!==vAntes) registrarLog('ajuste', vNovo ? (vAntes ? 'Variação renomeada' : 'Variações ligadas') : 'Variações desligadas', `${nomeCat}${vNovo ? ' · '+(vAntes && vAntes!==vNovo ? vAntes+' → ' : '')+vNovo : ''}`);
+  };
+  if(novo===antigo){
+    if(vNovo!==vAntes){ gravarVar(antigo); salvar(); render(); toast(vNovo ? (vAntes ? 'Variação renomeada.' : `Variações ligadas: ${vNovo}.`) : 'Variações desligadas.'); }
+    catEditando=null; renderCategorias(); return;
+  }
   if(estado.categorias.some((c,idx)=>idx!==i && c.toLowerCase()===novo.toLowerCase())){
     toast('Já existe uma categoria com esse nome.'); return;
   }
@@ -4586,6 +4781,7 @@ function salvarEdicaoCategoria(i){
     estado.categorias[i] = novo;
     ordenarCategorias();
     estado.produtos.forEach(p=>{ if(p.categoria===antigo) p.categoria=novo; });
+    if(vAntes || vNovo) gravarVar(novo);   // 2.38.0: a configuração das variações acompanha o nome
     registrarLog('ajuste', 'Categoria renomeada', `${antigo} → ${novo}`);
     salvar(); catEditando=null; renderCategorias(); render(); toast('Categoria renomeada.');
   };
@@ -4600,9 +4796,197 @@ function removerCategoriaIdx(i){
   if(estado.produtos.some(p=>p.categoria===c)){ toast('Categoria em uso — não pode ser removida.'); return; }
   pedirConfirmacao(`Remover a categoria “${c}”?`, ()=>{
     estado.categorias.splice(i,1); catEditando = null;
+    if(catVariacao(c)){ const cfg = { ...varConfig() }; delete cfg[c]; estado.config.variacoes = cfg; }
     registrarLog('ajuste', 'Categoria removida', c);
     salvar(); renderCategorias(); render(); toast('Categoria removida.');
   }, 'Remover categoria');
+}
+
+/* =========================================================
+   VARIAÇÕES DE PRODUTO (2.38.0) — janelas e lista no cadastro
+   ========================================================= */
+function plural(n){
+  n = String(n||'');
+  if(/ão$/i.test(n)) return n.replace(/ão$/i, 'ões');
+  if(/m$/i.test(n)) return n.replace(/m$/i, 'ns');
+  if(/[rzs]$/i.test(n)) return n + 'es';
+  if(/l$/i.test(n)) return n.replace(/l$/i, 'is');
+  return n + 's';
+}
+/* ----- Escolher a variação -----
+   o.venda: lista de venda (sem estoque = não escolhe; "Não definido" só se tiver unidade);
+   o.naVenda(vid): unidades já nesta venda; o.q: texto buscado (a variação que bate vem primeiro); o.atual: variação atual */
+let varEscolha = null;
+function varEscolher(pid, cb, o){
+  o = o || {};
+  const p = prod(pid); if(!p) return;
+  varEscolha = { pid, cb, o };
+  document.getElementById('varTitulo').textContent = o.titulo || `Qual ${varRotulo(p).toLowerCase()}?`;
+  const rot = varRotulo(p).toLowerCase();
+  document.getElementById('varCorpo').innerHTML = `
+    <p class="var-prod"><b>${p.marca ? escapar(p.marca)+' — ' : ''}${escapar(p.nome)}</b><span>${p.preco>0 ? fmtBRL(p.preco)+' · ' : ''}${escapar(p.categoria||'')}</span></p>
+    <div class="campo-busca var-busca">${BUSCA_LUPA}<input type="search" id="varBusca" enterkeyhint="go" placeholder="Buscar ${escapar(rot)}" autocomplete="off"
+      oninput="varLista()" onkeydown="if(event.key==='Enter'){event.preventDefault();varEnter()}">${BUSCA_X}</div>
+    <ul class="var-lista var-escolha" id="varLista"></ul>
+    <p class="dica var-dica">${escapar(o.dica || (o.venda ? `Toque no ${rot} que o cliente está levando.` : `Escolha o ${rot}.`))}</p>`;
+  varLista();
+  abrir('modalVariacao');
+  setTimeout(()=>{ const b = document.getElementById('varBusca'); if(b && matchMedia('(pointer:fine)').matches) b.focus(); }, 60);
+}
+function varOpcoes(){
+  const { pid, o } = varEscolha, p = prod(pid), ja = o.naVenda || (()=>0);
+  const ops = varsAtivas(p).map(v=>({ id:v.id, nome:v.nome, est:estoqueVar(p, v.id) - ja(v.id) }));
+  const nd = estoqueVar(p, '') - ja('');
+  if(!o.venda || nd>0 || o.atual==='') ops.push({ id:'', nome:'Não definido', est:nd, nd:true });
+  ops.forEach(x=>x.ok = !o.venda || x.est>0 || x.id===o.atual);
+  return ops;
+}
+function varVisiveis(){
+  const ops = varOpcoes(), q = (val('varBusca') || '').trim() || '';
+  const { o } = varEscolha;
+  if(q) return buscar(ops, q, x=>[x.nome]);
+  if(o.q){   // veio de uma busca do PDV pelo nome da variação: as que batem sobem
+    const bate = new Set(buscar(ops.filter(x=>!x.nd), o.q, x=>[x.nome]).filter(x=>!x.aprox));
+    return ops.filter(x=>bate.has(x)).concat(ops.filter(x=>!bate.has(x)));
+  }
+  return ops;
+}
+function varLista(){
+  if(!varEscolha) return;
+  const { o } = varEscolha, ops = varVisiveis();
+  document.getElementById('varLista').innerHTML = ops.map(x=>`
+    <li><button type="button" class="${x.nd?'nd ':''}${x.ok?'':'zero '}${x.id===o.atual?'atual':''}" ${x.ok?'':'disabled'} onclick="varPegar('${x.id}')">
+      <b>${escapar(x.nome)}</b><span>${o.venda && x.est<1 ? 'Sem estoque' : x.est+' un.'}</span></button></li>`).join('')
+    || '<li class="var-vazia">Nada encontrado.</li>';
+}
+function varEnter(){ const x = varVisiveis().find(y=>y.ok); if(x) varPegar(x.id); }
+function varPegar(id){
+  const e = varEscolha; if(!e) return;
+  varEscolha = null;
+  fechar('modalVariacao');
+  e.cb(id || '');
+}
+
+/* ----- Distribuir o estoque entre as variações ----- */
+let distPid = null;
+function distAbrir(pid){
+  const p = prod(pid); if(!p || !varsAtivas(p).length) return;
+  if(!acessoTotal()) return;
+  distPid = pid;
+  const rot = varRotulo(p);
+  document.getElementById('distTitulo').textContent = `Distribuir entre ${plural(rot).toLowerCase()}`;
+  document.getElementById('distCorpo').innerHTML = `
+    <p class="var-prod"><b>${escapar(p.nome)}</b><span>${estoqueDe(p)} un. em estoque</span></p>
+    <p class="dica" style="margin:0 0 10px">Informe quantas unidades são de cada ${escapar(rot.toLowerCase())}. O que sobrar fica em “Não definido”. O total do produto não muda.</p>
+    <ul class="var-lista var-dist">${varsVisiveis(p).map(v=>`
+      <li><b>${escapar(v.nome)}</b><input type="number" min="0" inputmode="numeric" data-vid="${v.id}" value="${Math.max(0, estoqueVar(p, v.id))}" aria-label="Unidades de ${escapar(v.nome)}" oninput="distConta()" onfocus="this.select()"></li>`).join('')}
+      <li class="nd"><b>Não definido</b><span id="distND"></span></li>
+    </ul>`;
+  distConta();
+  abrir('modalDistribuir');
+}
+function distLer(){ return [...document.querySelectorAll('#distCorpo input[data-vid]')].map(el=>({ vid:el.dataset.vid, q:Math.max(0, parseInt(el.value)||0) })); }
+function distConta(){
+  const p = prod(distPid); if(!p) return;
+  const nd = estoqueDe(p) - distLer().reduce((s,x)=>s+x.q, 0), el = document.getElementById('distND');
+  el.textContent = nd<0 ? `${nd} un. (passou do total)` : nd+' un.';
+  el.classList.toggle('erro', nd<0);
+}
+function distSalvar(){
+  const p = prod(distPid); if(!p) return;
+  const lidos = distLer(), total = estoqueDe(p), soma = lidos.reduce((s,x)=>s+x.q, 0);
+  if(soma > total){ toast(`A soma (${soma} un.) passou do estoque do produto (${total} un.).`); return; }
+  const data = hoje(), hora = horaAgora(), novos = [];
+  lidos.forEach(({ vid, q })=>{
+    const d = q - estoqueVar(p, vid);
+    if(d>0) novos.push({ id:uid(), data, hora, de:'', para:vid, qtd:d });
+    else if(d<0) novos.push({ id:uid(), data, hora, de:vid, para:'', qtd:-d });
+  });
+  if(!novos.length){ fechar('modalDistribuir'); return; }
+  p.varAjustes = (p.varAjustes||[]).concat(novos);
+  registrarLog('estoque', 'Estoque distribuído', `${p.nome} · ${lidos.map(x=>`${varNome(p, x.vid)} ${x.q}`).join(', ')} · Não definido ${total-soma}`);
+  salvar(); fechar('modalDistribuir'); render();
+  varSecAtualizar();
+  if(aberto('modalMov') && ppAba!=='dados') renderMov();
+  toast('Estoque distribuído.');
+}
+
+/* ----- Lista de variações no cadastro (Novo/Editar produto: 'p'; Painel do Produto → Dados: 'dp') -----
+   Produto já salvo: incluir, renomear e tirar gravam na hora. Produto novo: rascunho, gravado ao salvar. */
+let varRasc = [];         // produto novo: [{ id, nome }]
+let varEditando = null;   // id da variação sendo renomeada
+function varSecProduto(ctx){ const id = ctx==='dp' ? produtoAtivo : val('produtoId'); return id ? prod(id) : null; }
+function varSecAtualizar(){ ['p','dp'].forEach(ctx=>{ if(document.getElementById(ctx+'VarSec') && aberto(ctx==='dp' ? 'modalMov' : 'modalProduto')) varSecRender(ctx); }); }
+function varSecRender(ctx){
+  const box = document.getElementById(ctx+'VarSec'); if(!box) return;
+  const p = varSecProduto(ctx), cat = val(ctx==='dp' ? 'dpCategoria' : 'pCategoria'), rot = catVariacao(cat);
+  if(ctx==='p'){ const d = document.getElementById('pDicaVar'); if(d) d.hidden = !!rot; }
+  if(!rot){
+    box.innerHTML = p && varsAtivas(p).length
+      ? `<p class="var-aviso">“${escapar(cat)}” não usa variações. Este produto tem ${varsAtivas(p).length} ${escapar(plural(varRotulo(p)).toLowerCase())}: para mudar a categoria, tire as variações antes.</p>` : '';
+    return;
+  }
+  const lista = p ? varsVisiveis(p) : varRasc;
+  const nd = p ? estoqueVar(p, '') : 0, total = p ? estoqueDe(p) : 0;
+  const linha = v=>{
+    if(varEditando===v.id) return `<li class="var-editando"><input type="text" id="varRenome" maxlength="40" value="${escapar(v.nome)}" aria-label="Novo nome" onkeydown="if(event.key==='Enter'){event.preventDefault();varRenomearSalvar('${ctx}','${v.id}')}if(event.key==='Escape'){varEditando=null;varSecRender('${ctx}')}">
+      <button type="button" class="btn btn-amarelo" onclick="varRenomearSalvar('${ctx}','${v.id}')">Salvar</button><button type="button" class="btn btn-claro" onclick="varEditando=null;varSecRender('${ctx}')">Cancelar</button></li>`;
+    const est = p ? estoqueVar(p, v.id) : null;
+    return `<li class="${est===0?'zero':''}"><b>${escapar(v.nome)}</b>${p ? `<span>${est} un.</span>` : ''}
+      ${est ? `<button type="button" class="btn btn-claro" onclick="varRenomear('${ctx}','${v.id}')">Renomear</button>`
+            : `<button type="button" class="btn btn-claro" onclick="varTirar('${ctx}','${v.id}')" title="${p ? 'Sem estoque: pode sair da lista' : 'Tirar da lista'}">Tirar</button>`}</li>`;
+  };
+  box.innerHTML = `<h3>${escapar(plural(rot))}</h3>
+    <p class="dica">Cada ${escapar(rot.toLowerCase())} tem estoque próprio. O preço e o código de barras são do produto.${p ? '' : ' O estoque inicial fica em “Não definido” e é distribuído depois de salvar.'}</p>
+    ${lista.length || nd ? `<ul class="var-lista">${lista.map(linha).join('')}
+      ${p && nd ? `<li class="nd"><b>Não definido</b><span>${nd} un.</span>${lista.length ? `<button type="button" class="btn btn-escuro" onclick="distAbrir('${p.id}')">Distribuir</button>` : ''}</li>` : ''}</ul>` : ''}
+    ${p && !nd && total>0 && lista.length ? `<button type="button" class="btn btn-claro btn-mini var-ajustar" onclick="distAbrir('${p.id}')">Corrigir as quantidades</button>` : ''}
+    <div class="var-inc"><input type="text" id="${ctx}VarNovo" maxlength="40" placeholder="Nome do ${escapar(rot.toLowerCase())}" onkeydown="if(event.key==='Enter'){event.preventDefault();varIncluir('${ctx}')}">
+      <button type="button" class="btn btn-amarelo" onclick="varIncluir('${ctx}')">+ Incluir</button></div>`;
+  if(varEditando) setTimeout(()=>{ const el = document.getElementById('varRenome'); if(el){ el.focus(); el.select(); } }, 30);
+}
+function varLimparNome(v){ return String(v||'').replace(/\s{2,}/g,' ').trim().slice(0,40); }
+function varIncluir(ctx){
+  const campo = document.getElementById(ctx+'VarNovo'), nome = varLimparNome(campo && campo.value);
+  if(!nome){ toast('Escreva o nome.'); campo && campo.focus(); return; }
+  const p = varSecProduto(ctx), lista = p ? varsAtivas(p) : varRasc;
+  if(lista.some(v=>v.nome.toLowerCase()===nome.toLowerCase())){ toast(`“${nome}” já está na lista.`); return; }
+  if(p){
+    p.variacoes = p.variacoes || [];
+    const volta = p.variacoes.find(v=>v.removida && v.nome.toLowerCase()===nome.toLowerCase());
+    if(volta){ delete volta.removida; volta.nome = nome; } else p.variacoes.push({ id:uid(), nome });
+    registrarLog('cadastro', 'Variação incluída', `${p.nome} · ${varRotulo(p)}: ${nome}`);
+    salvar(); render();
+  } else varRasc.push({ id:uid(), nome });
+  varSecRender(ctx);
+  const novo = document.getElementById(ctx+'VarNovo'); if(novo) novo.focus();
+}
+function varRenomear(ctx, id){ varEditando = id; varSecRender(ctx); }
+function varRenomearSalvar(ctx, id){
+  const p = varSecProduto(ctx), nome = varLimparNome(val('varRenome'));
+  const lista = p ? varsAtivas(p) : varRasc, v = lista.find(x=>x.id===id); if(!v) return;
+  if(!nome){ toast('Escreva o nome.'); return; }
+  if(lista.some(x=>x.id!==id && x.nome.toLowerCase()===nome.toLowerCase())){ toast(`“${nome}” já está na lista.`); return; }
+  const antes = v.nome; v.nome = nome; varEditando = null;
+  if(p && antes!==nome){ registrarLog('cadastro', 'Variação renomeada', `${p.nome} · ${varRotulo(p)}: ${antes} → ${nome}`); salvar(); render(); }
+  varSecRender(ctx);
+}
+function varTirar(ctx, id){
+  const p = varSecProduto(ctx);
+  if(!p){ varRasc = varRasc.filter(v=>v.id!==id); varSecRender(ctx); return; }
+  const v = varDe(p, id); if(!v) return;
+  if(estoqueVar(p, id)!==0){ toast(`“${v.nome}” ainda tem estoque.`); return; }
+  const usada = p.movimentacoes.some(m=>m.var===id) || (p.varAjustes||[]).some(a=>a.de===id || a.para===id);
+  if(usada) v.removida = true;   // continua com o nome nas vendas antigas
+  else p.variacoes = p.variacoes.filter(x=>x.id!==id);
+  registrarLog('cadastro', 'Variação tirada', `${p.nome} · ${varRotulo(p)}: ${v.nome}`);
+  salvar(); render(); varSecRender(ctx);
+}
+/* Mudar de categoria com variações: só para outra categoria que também usa variações */
+function varBloqueiaCategoria(p, cat){
+  if(!p || !varsAtivas(p).length || catVariacao(cat)) return false;
+  toast(`“${cat}” não usa variações. Tire ${plural(varRotulo(p)).toLowerCase()} de “${p.nome}” antes de mudar a categoria.`);
+  return true;
 }
 
 /* =========================================================
@@ -4712,7 +5096,7 @@ function fechar(id){
    Salvar fecha pelo código (fechar), sem perguntar. Tocar fora só fecha no celular/tablet; no computador
    (mouse) clicar fora não faz nada — evita fechar sem querer ao arrastar o mouse ou errar o clique. */
 const MODAIS_SEM_RASCUNHO = new Set(['modalInfo','modalLog','modalAviso','modalScanner','modalAcoes','modalPeriodo','modalConfirma','modalSenha',
-  'modalAlerta','modalParear','modalConectarCodigo','modalFinalizar','modalKit','modalDesconto','modalCategorias']);
+  'modalAlerta','modalParear','modalConectarCodigo','modalFinalizar','modalKit','modalDesconto','modalCategorias','modalVariacao']);
 const RASCUNHO_EXTRA = {
   modalDevolucao: ()=>dv ? [dv.linhas, dv.itens, dv.fase] : null,
   modalCombo: ()=>[cbTipo, cbEtapas],
@@ -4727,7 +5111,7 @@ const modalFotos = {};
 function modalAssinatura(id){
   const m = document.getElementById(id); if(!m) return '';
   const campos = [...m.querySelectorAll('input,select,textarea')]
-    .filter(el=>el.type!=='file' && !el.closest('.cb-busca') && !el.closest('.av-desc-campo .av-sugestoes'))
+    .filter(el=>el.type!=='file' && !el.closest('.cb-busca') && !el.closest('.av-desc-campo .av-sugestoes') && !el.closest('.var-sec'))   // 2.38.0: a lista de variações grava na hora
     .map(el=>el.type==='checkbox' || el.type==='radio' ? (el.checked ? '1' : '0') : el.value);
   let extra = null;
   try{ extra = RASCUNHO_EXTRA[id] ? RASCUNHO_EXTRA[id]() : null; }catch(e){}
@@ -5768,7 +6152,7 @@ function dsVendaRotulo(x){
   if(x.itens.some(v=>v.devolucao)) return x.itens.every(v=>v.devolucao) ? 'Devolução' : 'Troca';   // 2.24.0
   const itens = x.itens.filter(v=>!v.ajuste);
   if(x.combos.size) return 'Combo ' + [...x.combos].join(' + ') + (itens.some(v=>!v.m.comboTitulo) ? ' + outros itens' : '');
-  if(itens.length<=1) return itens[0] ? itens[0].p.nome : 'Venda';
+  if(itens.length<=1) return itens[0] ? (itens[0].avulsa ? itens[0].p.nome : nomeVar(itens[0].p, (itens[0].mOrig||itens[0].m).var)) : 'Venda';
   return 'Vários';   // venda com vários itens: os nomes aparecem ao tocar na venda (2.18.1)
 }
 function dsVendaQtdItens(x){   // combo/kit conta como 1 item (2.20.0)
@@ -5823,7 +6207,7 @@ function vendaDetalheAbrir(x, o){
     <div class="ds-vd${semCusto?' sem-custo':''}">
       <div class="ds-vd-cab"><span>Item</span><span>Valor</span>${semCusto ? '' : '<span>Custo</span><span>Lucro</span>'}</div>
       ${(()=>{ const lin = v=>`<div class="ds-vd-linha${v.ajuste?' ajuste':''}">
-        <span>${escapar(v.p.nome)}<small>${v.ajuste ? (v.m.comboKit ? 'ajuste do kit' : 'ajuste do combo') : fmtQtd(v)}${v.m.comboTitulo && !v.ajuste ? ' · combo '+escapar(v.m.comboTitulo) : ''}</small></span>
+        <span>${escapar(v.ajuste || v.avulsa ? v.p.nome : nomeVar(v.p, (v.mOrig||v.m).var))}<small>${v.ajuste ? (v.m.comboKit ? 'ajuste do kit' : 'ajuste do combo') : fmtQtd(v)}${v.m.comboTitulo && !v.ajuste ? ' · combo '+escapar(v.m.comboTitulo) : ''}</small></span>
         <span>${fmtBRL(v.receita)}</span>${semCusto ? '' : `<span>${v.ajuste ? '—' : fmtBRL(v.custo)}</span><span class="${v.lucro<0?'neg':''}">${fmtBRL(v.lucro)}</span>`}</div>`;
         if(!troca) return linhas.map(lin).join('');
         // 2.27.0: troca → itens levados · total da compra nova · devolvidos · crédito da troca
@@ -5864,7 +6248,7 @@ function verCompra(loteId){
     ${obs ? `<p class="dica ds-vd-obs">Observação: ${escapar(obs.obs)}</p>` : ''}
     <div class="ds-vd ds-vd-compra">
       <div class="ds-vd-cab"><span>Item</span><span>Qtd</span><span>Custo un.</span><span>Total</span></div>
-      ${partes.map(({p,m})=>`<div class="ds-vd-linha"><span>${escapar(p.nome)}${p.marca?`<small>${escapar(p.marca)}</small>`:''}</span><span>${m.qtd} un.</span><span>${fmtBRL(m.custoUnit||0)}</span><span>${fmtBRL(cent(m.qtd*(m.custoUnit||0)))}</span></div>`).join('')}
+      ${partes.map(({p,m})=>`<div class="ds-vd-linha"><span>${escapar(nomeVar(p, m.var))}${p.marca?`<small>${escapar(p.marca)}</small>`:''}</span><span>${m.qtd} un.</span><span>${fmtBRL(m.custoUnit||0)}</span><span>${fmtBRL(cent(m.qtd*(m.custoUnit||0)))}</span></div>`).join('')}
       <div class="ds-vd-linha total"><span>Total da compra<small>${partes.length} ${partes.length===1?'item':'itens'} · ${un} un.</small></span><span></span><span></span><span>${fmtBRL(total)}</span></div>
     </div>
     <div class="rodape-modal"><button class="btn btn-escuro" onclick="fechar('modalInfo');pedirEdicaoCompra('${escapar(loteId)}')">Editar compra</button></div>`);
@@ -5968,14 +6352,33 @@ function dsVerProdutos(){
 function dsListaProdutosHtml(lista, k, maxV){
   const max = maxV || 1;
   return `<ol class="ds-rank">${lista.map((x,i)=>`
-      <li data-tip="<b>${escapar(x.p.nome)}</b><span>Unidades <em>${x.qtd}</em></span><span>Faturamento <em>${fmtBRL(x.fat)}</em></span><span>Lucro <em>${fmtBRL(x.lucro)}</em></span><span>Margem <em>${fmtPctDs(x.fat?x.lucro/x.fat*100:NaN)}</em></span>">
+      <li data-tip="<b>${escapar(x.p.nome)}</b><span>Unidades <em>${x.qtd}</em></span><span>Faturamento <em>${fmtBRL(x.fat)}</em></span><span>Lucro <em>${fmtBRL(x.lucro)}</em></span><span>Margem <em>${fmtPctDs(x.fat?x.lucro/x.fat*100:NaN)}</em></span>"${temVariacoes(x.p) ? ` class="ds-rank-var" role="button" onclick="dsVerVariacoes('${x.p.id}')"` : ''}>
         <span class="ds-rank-n">${i+1}</span>
         <div class="ds-rank-corpo"><div class="ds-rank-topo"><span>${escapar(x.p.nome)}${x.p.arquivado?' <span class="badge-arquivado">Arquivado</span>':''}</span><b>${k==='qtd'?x.qtd+' un.':fmtBRL(x.fat)}</b></div>
           <div class="ds-mini"><div style="width:${x[k]/max*100}%;background:${DS_COR.fat}"></div></div>
-          <small>${k==='qtd'?fmtBRL(x.fat):x.qtd+' un.'} · lucro ${fmtBRL(x.lucro)}</small></div>
+          <small>${k==='qtd'?fmtBRL(x.fat):x.qtd+' un.'} · lucro ${fmtBRL(x.lucro)}${temVariacoes(x.p) ? ` · <u>ver ${escapar(plural(varRotulo(x.p)).toLowerCase())}</u>` : ''}</small></div>
       </li>`).join('')}</ol>`;
 }
 
+/* 2.38.0: variações que mais saíram no período (e as que têm estoque e não venderam) */
+function dsVerVariacoes(pid){
+  const p = prod(pid); if(!p) return;
+  const rot = varRotulo(p), g = {};
+  dsVendasAtuais.filter(v=>!v.avulsa && v.p && v.p.id===pid).forEach(v=>{
+    const k = varChave(p, v.mOrig||v.m);
+    g[k] = g[k] || { vid:k, qtd:0, fat:0 }; g[k].qtd += v.qtd||0; g[k].fat += v.receita||0;
+  });
+  const lista = Object.values(g).filter(x=>x.qtd>0 || x.fat>0).sort((a,b)=>b.qtd-a.qtd || b.fat-a.fat);
+  const max = lista.length ? lista[0].qtd || 1 : 1;
+  const parados = varsAtivas(p).filter(v=>!g[v.id] && estoqueVar(p, v.id)>0);
+  abrirInfo(`${plural(rot)} · ${p.nome}`, `<p class="dica" style="margin:0 0 10px">${escapar(rotuloDe(dsPeriodo))} · por unidades</p>
+    ${lista.length ? `<ol class="ds-rank">${lista.map((x,i)=>`<li><span class="ds-rank-n">${i+1}</span>
+      <div class="ds-rank-corpo"><div class="ds-rank-topo"><span>${escapar(varNome(p, x.vid) || 'Não definido')}</span><b>${x.qtd} un.</b></div>
+        <div class="ds-mini"><div style="width:${Math.max(0, x.qtd)/max*100}%;background:${DS_COR.fat}"></div></div>
+        <small>${fmtBRL(cent(x.fat))} · ${estoqueVar(p, x.vid)} un. em estoque</small></div></li>`).join('')}</ol>` : `<p class="dica">Nenhuma venda deste produto no período.</p>`}
+    ${parados.length ? `<div class="sub" style="margin-top:14px">Sem venda no período</div>
+      <ul class="var-lista var-estoque">${parados.map(v=>`<li><b>${escapar(v.nome)}</b><span>${estoqueVar(p, v.id)} un. em estoque</span></li>`).join('')}</ul>` : ''}`);
+}
 /* ----- Produtos parados (independe do período) ----- */
 function dsBlocoParados(){
   if(!estado.produtos.some(p=>!p.arquivado)) return '';   // sem produtos cadastrados: o card não aparece
@@ -8038,6 +8441,7 @@ function editarVendaAbrir(vid, autorizado){
   const custos = custosFIFO();
   ev = { modo:'editar', vid, autorizado:true, data:m0.data, hora:m0.hora||'', totalOrig:0, linhas:[], pag:evPagDe(m0) };
   prods.forEach(({p,m})=>ev.linhas.push({ k:'p', pid:p.id, mid:m.id, nome:p.nome, combo:m.comboTitulo||'', qtd:m.qtd, unit:cent(m.precoVenda||0),
+    ...(temVariacoes(p) || varDe(p, m.var) ? { var:varChave(p, m), varOrig:varChave(p, m) } : {}),   // 2.38.0
     qtdOrig:m.qtd, unitOrig:cent(m.precoVenda||0), cheio:m.precoCheio || p.preco || 0, custoUnit:m.qtd ? (custos.get(m.id)||0)/m.qtd : 0 }));
   avs.forEach(a=>{
     if(a.tipo==='combo') ev.linhas.push({ k:'a', aid:a.id, nome:a.descricao, valor:a.valor });
@@ -8115,7 +8519,7 @@ function evRender(){
     const nome = avulso
       ? `<input type="text" class="ev-nome-in" value="${escapar(l.nome)}" maxlength="80" placeholder="${l.tipo==='produto'?'Nome do produto':'Descrição do serviço'}" aria-label="Descrição" oninput="ev.linhas[${i}].nome=this.value">
          <select class="ev-tipo" aria-label="Tipo e categoria do item" onchange="evTipoCat(${i}, this.value)">${evTipoOpcoes(l)}</select>`
-      : `${escapar(l.nome)}${l.k==='s'?'<em class="pdv-serv-tag">Serviço</em>':''}`;
+      : `${escapar(l.nome)}${l.k==='s'?'<em class="pdv-serv-tag">Serviço</em>':''}${l.k==='p' && l.var!==undefined && prod(l.pid) ? `<span class="ev-var">${escapar(varRotulo(prod(l.pid)))}: ${varSelectHtml(prod(l.pid), 'evVar'+i, l.var, false).replace('<select ', `<select onchange="ev.linhas[${i}].var=this.value" aria-label="${escapar(varRotulo(prod(l.pid)))}" `)}</span>` : ''}`;
     const custo = !verCusto ? '' : l.k==='p'
       ? `<span class="r ev-custo-fixo" title="Custo do lote vendido (vem da compra)">${l.custoUnit ? fmtBRL(cent(l.custoUnit)) : '—'}</span>`
       : `<input type="number" step="0.01" min="0" value="${l.custoUnit ? cent(l.custoUnit) : ''}" placeholder="Custo un." aria-label="Custo por unidade" oninput="ev.linhas[${i}].custoUnit=Math.max(0,parseFloat(this.value)||0);evTotais()">`;
@@ -8199,8 +8603,12 @@ function evBuscar(){
     <div class="av-sug" onmousedown="event.preventDefault();evIncluir('${x.pid||''}','${x.sid||''}')"><span>${escapar(x.nome)}<small>${escapar(x.sub)}</small></span><b>${fmtBRL(x.preco)}</b></div>`).join('')
     || (val('evBusca').trim() ? '<div class="av-sug vazio"><span>Nada encontrado.</span></div>' : '');
 }
-function evIncluir(pid, sid){
-  if(pid){ const p = prod(pid); ev.linhas.push({ k:'p', pid, nome:p.nome, qtd:1, unit:cent(p.preco||0), qtdOrig:0, cheio:p.preco||0, custoUnit:custoMedioDe(p)||0 }); }
+function evIncluir(pid, sid, vid){
+  if(pid){
+    const p = prod(pid);
+    if(temVariacoes(p) && vid===undefined){ varEscolher(pid, v=>evIncluir(pid, '', v)); return; }   // 2.38.0
+    ev.linhas.push({ k:'p', pid, nome:p.nome, qtd:1, unit:cent(p.preco||0), qtdOrig:0, cheio:p.preco||0, custoUnit:custoMedioDe(p)||0, ...(temVariacoes(p) ? { var:vid||'' } : {}) });
+  }
   else { const sv = servicoDe(sid); ev.linhas.push({ k:'s', sid, tipo:'servico', nome:sv.nome, qtd:1, unit:cent(sv.valor||0), custoUnit:sv.custo||0, cheio:sv.valor||0 }); }
   document.getElementById('evBusca').value = ''; document.getElementById('evSugestoes').innerHTML = '';
   evRender();
@@ -8226,6 +8634,15 @@ function evSalvar(){
   for(const pid of Object.keys(porProd)){
     const p = prod(pid), extra = porProd[pid] - (antes[pid]||0);
     if(p && extra > estoqueDe(p)){ toast(`Sem estoque suficiente de ${p.nome}: só há ${estoqueDe(p)} un.`); return; }
+  }
+  { // 2.38.0: por variação
+    const porVar = {}, antesV = {}, k = (pid, v)=>pid+'|'+(v||'');
+    ev.linhas.filter(l=>l.k==='p' && l.var!==undefined).forEach(l=>{ porVar[k(l.pid, l.var)] = (porVar[k(l.pid, l.var)]||0) + l.qtd; });
+    prods.forEach(({p,m})=>{ antesV[k(p.id, varChave(p, m))] = (antesV[k(p.id, varChave(p, m))]||0) + m.qtd; });
+    for(const key of Object.keys(porVar)){
+      const [pid, v] = key.split('|'), p = prod(pid), extra = porVar[key] - (antesV[key]||0);
+      if(p && extra>0 && extra > estoqueVar(p, v)){ toast(`Sem estoque suficiente de ${nomeVar(p, v) || p.nome+' · Não definido'}: só há ${estoqueVar(p, v)} un.`); return; }
+    }
   }
   // forma de pagamento
   const total = evTotal(), P = ev.pag;
@@ -8265,6 +8682,7 @@ function evSalvar(){
       if(m.acrescimo) m.acrescimo = cent(m.acrescimo/l.qtdOrig*l.qtd);
     }
     m.qtd = l.qtd; m.precoVenda = l.unit;
+    if(l.var!==undefined) varAtribuir(m, l.var);   // 2.38.0
     aplica(m);
   });
   // serviços, itens avulsos e ajustes do combo
@@ -8288,7 +8706,7 @@ function evSalvar(){
     const nomes = ev.linhas.map(l=>l.nome), un = ev.linhas.reduce((s,l)=>s+(l.qtd||0),0);
     registrarLog('venda', 'Movimentação avulsa', `${nomes.join(', ')} · ${textoPagamentos({ ...pg, pagamentoOutro:outroTxt })}${trocoSufixo(tr)}`, total, ev.vid);
     notificarVenda({ total, unidades:un, produtos:ev.linhas.length, ...pg, ...(tr||{}), nomes, titulo:'Movimentação avulsa', data:novaData, vendaId:ev.vid });
-  } else registrarLog('edicao', 'Venda editada', logLista(ev.linhas.map(l=>(l.qtd>1 ? l.qtd+'× ' : '')+l.nome), ` · venda de ${fmtData(ev.data)}${ev.hora?' '+ev.hora:''}${novaData!==ev.data || novaHora!==(ev.hora||'') ? ` → ${fmtData(novaData)}${novaHora?' '+novaHora:''}` : ''} · total ${brl(ev.totalOrig)} → ${brl(total)}`), total, ev.vid);
+  } else registrarLog('edicao', 'Venda editada', logLista(ev.linhas.map(l=>(l.qtd>1 ? l.qtd+'× ' : '')+(l.k==='p' && l.var ? nomeVar(prod(l.pid)||{ nome:l.nome }, l.var) : l.nome)), ` · venda de ${fmtData(ev.data)}${ev.hora?' '+ev.hora:''}${novaData!==ev.data || novaHora!==(ev.hora||'') ? ` → ${fmtData(novaData)}${novaHora?' '+novaHora:''}` : ''} · total ${brl(ev.totalOrig)} → ${brl(total)}`), total, ev.vid);
   // recebimento de fiado: se a venda deixou de ser "A receber", o recebimento perde o sentido
   if(!criar && !(pg.pagamento==='areceber' || (pg.pagamentos||[]).some(x=>x.id==='areceber')))
     estado.recebimentos = (estado.recebimentos||[]).filter(r=>r.vendaId!==ev.vid);
@@ -9385,7 +9803,7 @@ function pdvSequencia(r){
 function itensParaCliente(r){
   const lista = [], feitos = new Set();
   // 2.23.0: acréscimo não aparece para o cliente — o item já vem com o preço final
-  const item = (l, sub)=>({ nome:l.p.nome, qtd:l.it.qtd, unit: l.acr>0 ? cent(l.liquido/l.it.qtd) : l.unitPromo, total:l.liquido, promo:!!l.promo, ...(sub ? { sub:true } : {}) });
+  const item = (l, sub)=>({ nome:nomeVar(l.p, l.it.var), qtd:l.it.qtd, unit: l.acr>0 ? cent(l.liquido/l.it.qtd) : l.unitPromo, total:l.liquido, promo:!!l.promo, ...(sub ? { sub:true } : {}) });
   [...r.linhas].reverse().forEach(l=>{
     const a = l.it.cb && r.ajustes.find(x=>x.iid===l.it.cb);
     if(!a){ lista.push(item(l)); return; }
@@ -9395,7 +9813,7 @@ function itensParaCliente(r){
     // e sem o preço de cada item (que deixaria a diferença à mostra). Desconto continua visível.
     const acrescimo = a.valor > 0 || a.sobMedida;   // 2.23.0: no combo do gerente o cliente nunca vê o preço dos itens
     lista.push({ nome:a.titulo, combo:true, kit:!!a.kit, qtd:1, unit:a.preco, total:a.preco, ajuste: acrescimo ? 0 : a.valor });
-    r.linhas.filter(x=>x.it.cb===a.iid).forEach(x=>lista.push(acrescimo ? { nome:x.p.nome, qtd:x.it.qtd, sub:true, semPreco:true } : item(x, true)));
+    r.linhas.filter(x=>x.it.cb===a.iid).forEach(x=>lista.push(acrescimo ? { nome:nomeVar(x.p, x.it.var), qtd:x.it.qtd, sub:true, semPreco:true } : item(x, true)));
   });
   return lista;
 }
@@ -9414,7 +9832,7 @@ function clienteVisorIlustrado(v, r){
 }
 function telaClienteDados(){
   const r = pdvResumo(), v = pdvVisor;
-  const prodVisor = (v.tipo==='produto' && prod(v.pid)) ? { ...produtoParaCliente(prod(v.pid)), consulta: v.modo==='consulta' }
+  const prodVisor = (v.tipo==='produto' && prod(v.pid)) ? { ...produtoParaCliente(prod(v.pid)), ...(v.var!==undefined && temVariacoes(prod(v.pid)) ? { nome:nomeVar(prod(v.pid), v.var) } : {}), consulta: v.modo==='consulta' }
     : (v.tipo==='servico' && servicoComoProduto(v.sid)) ? { ...produtoParaCliente(servicoComoProduto(v.sid)), marca:'Serviço', consulta:false }
     : clienteVisorIlustrado(v, r);
   return {
