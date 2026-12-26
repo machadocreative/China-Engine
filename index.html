@@ -1074,11 +1074,12 @@
           <input type="text" id="pCodigo" placeholder="Ex: CA-UC1M">
         </div>
       </div>
-      <div class="dica" style="margin:-8px 0 14px">Cada variação (cor, capacidade) é um produto separado.</div>
+      <div class="dica" id="pDicaVar" style="margin:-8px 0 14px">Cada variação (cor, capacidade) é um produto separado.</div>
       <div class="campo">
         <label>Categoria</label>
-        <select id="pCategoria"></select>
+        <select id="pCategoria" onchange="varSecRender('p')"></select>
       </div>
+      <div class="var-sec" id="pVarSec"></div>
       <div class="linha-campos">
         <div class="campo">
           <label>Preço de venda (R$)</label>
@@ -1486,6 +1487,32 @@
     <span class="sbx-chave"><input type="checkbox" id="navSandbox" onchange="sandboxAlternar(this.checked)"><i></i></span>
   </label>
 </nav>
+
+<!-- ===== 2.38.0: variações de produto ===== -->
+<!-- Escolher a variação (PDV, troca, Editar venda…): lista com o estoque de cada uma -->
+<div class="overlay" id="modalVariacao">
+  <div class="modal modal-rola var-modal" style="max-width:480px">
+    <div class="modal-cabecalho">
+      <h2 id="varTitulo">Qual variação?</h2>
+      <button class="fechar" onclick="fecharModal('modalVariacao')">&times;</button>
+    </div>
+    <div class="modal-corpo" id="varCorpo"></div>
+  </div>
+</div>
+<!-- Distribuir o estoque entre as variações (o total do produto não muda; "Não definido" fica com a diferença) -->
+<div class="overlay" id="modalDistribuir">
+  <div class="modal modal-rola var-modal" style="max-width:480px">
+    <div class="modal-cabecalho">
+      <h2 id="distTitulo">Distribuir estoque</h2>
+      <button class="fechar" onclick="fecharModal('modalDistribuir')">&times;</button>
+    </div>
+    <div class="modal-corpo" id="distCorpo"></div>
+    <div class="rodape-modal">
+      <button class="btn btn-claro" onclick="fecharModal('modalDistribuir')">Cancelar</button>
+      <button class="btn btn-amarelo" onclick="distSalvar()">Salvar</button>
+    </div>
+  </div>
+</div>
 
 <!-- Curtida (2.19.0): animação quando um colega curte a venda deste aparelho -->
 <div class="curtida" id="curtida" aria-live="polite">
